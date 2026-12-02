@@ -1,3 +1,10 @@
+vdr-plugin-epg2vdr (1.2.25+git20261202-164-2a6c44a-1minixjr0~noble+local-1) noble; urgency=medium
+
+  * Update to upstream 1.2.25, stop the update thread cleanly during the
+    recording table update (VDR hang on 2026-12-01)
+
+ -- VDR Builder <builder@localhost>  Wed, 02 Dec 2026 17:19:47 +0100
+
 vdr-plugin-epg2vdr (1.2.24+git20261128-157-d0dbf3c-1minixjr0~noble+local-1) noble; urgency=medium
 
   * Merge upstream 1.2.24 (crash fixes on deleting the timer of a
