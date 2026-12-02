@@ -570,6 +570,16 @@ int cUpdate::updateRecordingTable(int fullReload)
       if (!dbConnected())
          break;
 
+      if (!loopActive || !Running())
+      {
+         // VDR is stopping, end here instead of being cancelled by cThread::Cancel(),
+         //   the caller keeps the trigger -> table gets updated on the next run
+
+         connection->commit();
+         tell(0, "Info: Recording table update aborted, thread stopping (%d recordings processed)", count);
+         return fail;
+      }
+
       // check if directory is registered
 
       if (ri.hierarchyLevels > 0)
@@ -679,14 +689,11 @@ int cUpdate::updateRecordingTable(int fullReload)
             dir = opendir(recdir);
 
             if (!dir)
-            {
                tell(1, "Can't open directory '%s', '%s'", recdir, strerror(errno));
-               continue;
-            }
 
             free(recdir);
 
-            while ((dirent = readdir(dir)))
+            while (dir && (dirent = readdir(dir)))
             {
                // check extension
 
@@ -715,7 +722,8 @@ int cUpdate::updateRecordingTable(int fullReload)
                free(imgPath);
             }
 
-            closedir(dir);
+            if (dir)
+               closedir(dir);
          }
 
          recordingImagesDb->reset();
