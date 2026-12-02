@@ -1457,10 +1457,11 @@ void cUpdate::Action()
          }
          else
          {
-            updateRecordingTable(recordingFullReloadTrigger);
-
-            recordingFullReloadTrigger = no;
-            recordingStateChangedTrigger = no;
+            if (updateRecordingTable(recordingFullReloadTrigger) == success)
+            {
+               recordingFullReloadTrigger = no;
+               recordingStateChangedTrigger = no;
+            }
          }
       }
       else if (dbConnected() && lastRecordingDeleteAt+5*tmeSecondsPerMinute < time(0))
