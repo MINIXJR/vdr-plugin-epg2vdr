@@ -581,7 +581,7 @@ int cUpdate::performTimerJobs()
                   timer->SetDay(dummyTimer->Day());
                   delete dummyTimer;
 
-                  // take over the new start time of the event, updateTimerTable() keeps EVTSTARTTIME
+                  // take over the new start time of the event, updateTimerTable() may keep EVTSTARTTIME
                   // of the database - otherwise epgd (checkTimers) detects the change again and again
 
                   timerDb->setValue("EVTSTARTTIME", event->StartTime());
@@ -963,11 +963,15 @@ int cUpdate::updateTimerTable()
       //   - a longer neighbour event of the same source, e.g. a 15 minute episode inside the
       //     recording window (incl. margins) of a 5 minute episode, start time 15 minutes apart
       //   - no event at all (t->Event() is null -> EVENTID 0 and no EVTSTARTTIME from the timer)
-      // A changed start time of the event itself is requested by epgd (checkTimers, taAdjust), the
-      // adjust job above stores the new EVTSTARTTIME. A changed channel (e.g. edited at the VDR)
-      // still takes the event of the VDR.
+      // The event of the database is kept only as long as it starts inside the recording window
+      // of the timer. A changed start time of the event itself is requested by epgd (checkTimers,
+      // taAdjust), the adjust job stores the new EVTSTARTTIME. A timer moved to an other time or
+      // channel (e.g. edited at the VDR) takes the event of the VDR.
 
-      if (dbEventId > 0 && dbChannelId == notNull(timerDb->getStrValue("CHANNELID")))
+      bool dbEventInWindow = dbEvtStart >= timerDb->getIntValue("_STARTTIME")
+         && dbEvtStart < timerDb->getIntValue("_ENDTIME");
+
+      if (dbEventId > 0 && dbEventInWindow && dbChannelId == notNull(timerDb->getStrValue("CHANNELID")))
       {
          if (timerDb->getIntValue("EVENTID") != dbEventId)
             tell(2, "Info: Timer (%d) assigned by VDR to event %ld, keeping event %ld of the database",
