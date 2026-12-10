@@ -5,3 +5,6 @@
 - db Verbindungsdaten ohne Neustart übernehmen
 - serien timer für gewählte Sendung erstellen
    (anlegen eines Suchtimer über das event)
+
++ Shutdown-Fix 3fe4783 (Update-Thread hält beim Einlesen der Aufnahmen sauber an) nur im Fork
+  fix/eventid-no-writeback, kein PR bei horchi (Stand 2026-12-10) -> entscheiden, ob PR
