@@ -1,0 +1,15 @@
+Test of deviceinfo.c
+--------------------
+
+run.sh compiles deviceinfo.c together with the sources of VDR and simulated
+devices (bonded sat tuners, IPTV, output device). The tables are written to
+an own temporary database server (port 33077), neither the running VDR nor its
+database are changed. The channels are read from the running VDR by SVDRP.
+
+  VDRSRC   git repository of VDR (../vdr)
+  VDRTAG   version to use (2.8.4)
+  WORK     work directory, the build of VDR is kept there
+
+The output has to be checked by hand: 'without setup', 'write error' and
+'connection lost' have to fail and leave the rows unchanged, all other steps
+have to succeed.
