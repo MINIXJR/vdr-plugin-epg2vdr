@@ -877,6 +877,10 @@ int cUpdate::checkConnection(int& timeout)
       tell(0, "Trying to re-connect to database!");
       retryCount++;
 
+      // cleanup first, the statements of the lost connection are unusable
+
+      exitDb();
+
       if (initDb() != success)
       {
          tell(0, "Retry #%d failed, retrying in %d seconds!", retryCount, timeout);
