@@ -72,6 +72,11 @@ Setup Menu:
   Password
       Database password
 
+  Keep recordings of a missing storage [days]
+      If an external storage within the video directory (NAS, USB disk, ...) isn't available
+      its recordings are kept at the database for this number of days before they are marked
+      as deleted (only days on which VDR noticed it are counted), 0: unlimited
+
   Blacklist not configured Channels
       Blacklist (like noepg-plug) all channels which not listst in the channelmap table
 

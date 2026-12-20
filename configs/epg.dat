@@ -605,6 +605,26 @@ Table recordingdirs
 }
 
 // ----------------------------------------------------------------
+// Table VDR Storages
+//  - external storages (NAS, USB disk, ...) within the video directory
+//    of the VDRs, written by the epg2vdr plugin
+// ----------------------------------------------------------------
+
+Table vdrstorages
+{
+   VDRUUID              ""  vdruuid              Ascii       40 Primary,
+   MD5PATH              ""  md5path              Ascii       40 Primary,
+
+   INSSP                ""  inssp                Int          0 Meta,
+   UPDSP                ""  updsp                Int          0 Meta,
+
+   PATH                 "relative to the video directory, empty for the video directory itself" path Ascii 1000 Data,
+   MOUNTPOINT           "of the file system, links resolved" mountpoint Ascii 1000 Data,
+   MISSINGDAYS          "days it was noticed as missing, 0 available" missingdays UInt 0 Data,
+   LASTMISSING          "last increment of missingdays" lastmissing Int 0 Data,
+}
+
+// ----------------------------------------------------------------
 // Table Timers
 // ----------------------------------------------------------------
 

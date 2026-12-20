@@ -21,6 +21,7 @@
 
 #include "epg2vdr.h"
 #include "parameters.h"
+#include "storages.h"
 
 #define EPGDNAME "epgd"
 
@@ -244,6 +245,8 @@ class cUpdate : public cThread, public cStatus, public cParameters
       time_t lastEventsUpdateAt {0};
       time_t lastRecordingDeleteAt {0};
       int lastRecordingCount {0};
+      cRecordingStorages recordingStorages;
+      std::set<std::string> keptFolders;      // of recordings only known by the database (storage missing, ...)
       char* epgimagedir {};
       int withutf8 {no};
       cCondVar waitCondition;
