@@ -1,3 +1,24 @@
+vdr-plugin-epg2vdr (1.2.27+git20261219-216-23a3282-1minixjr0~noble+local-1) noble; urgency=medium
+
+  * Keep the recordings of a missing storage (NAS, USB disk, ...) at the
+    database, leave the creation of tables to epgd
+
+ -- VDR Builder <builder@localhost>  Sat, 19 Dec 2026 20:00:12 +0100
+
+vdr-plugin-epg2vdr (1.2.27+git20261219-193-63defca-1minixjr0~noble+local-1) noble; urgency=medium
+
+  * Stop the update thread in time when VDR exits, log the step it hangs
+    in; keep unfinished work for the next start
+
+ -- VDR Builder <builder@localhost>  Sat, 19 Dec 2026 19:12:13 +0100
+
+vdr-plugin-epg2vdr (1.2.27+git20261219-184-340e07c-1minixjr0~noble+local-1) noble; urgency=medium
+
+  * Publish the receiving devices and their channels, cleanup the
+    database objects before a reconnect
+
+ -- VDR Builder <builder@localhost>  Sat, 19 Dec 2026 18:31:33 +0100
+
 vdr-plugin-epg2vdr (1.2.27+git20261214-178-cce3425-1minixjr0~noble+local-1) noble; urgency=medium
 
   * Merge upstream 1.2.27, keep recording notifications arriving during
