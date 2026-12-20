@@ -10,6 +10,7 @@
 #include <mysql.h>
 #include <atomic>
 #include <queue>
+#include <set>
 
 #include <vdr/status.h>
 
@@ -74,6 +75,7 @@ class cRunningRecording : public cListObject
       time_t recStart {0};  // time the recording actually started
       bool manual {false};  // timer not created by a search timer
       bool vps {false};
+      bool interrupted {false};  // resumed after VDR was stopped, has a gap
 };
 
 //***************************************************************************
@@ -339,6 +341,7 @@ class cUpdate : public cThread, public cStatus, public cParameters
 
       std::queue<std::string> pendingNewRecordings;        // recordings to store details (obsolete if pendingRecordingActions implemented finally)
       std::queue<RecordingAction> pendingRecordingActions; // recordings actions (start/stop)
+      std::set<std::string> resumedRecordings;             // directories of resumed recordings, protected by pendingRecMutex
       cMutex pendingRecMutex;
 
       // timers with a running recording to delete, done by VDRs main thread

@@ -1103,6 +1103,14 @@ int cUpdate::recordingChanged()
          {
             tell(1, "Found timer %ld", timerDb->getIntValue("ID"));
 
+            // finished already before VDR was stopped -> the gap is behind the required length
+
+            if (rr->interrupted && !rr->finished && timerDb->hasCharValue("STATE", tsFinished))
+            {
+               tell(1, "Info: Recording '%s' was already complete before VDR was stopped", rr->file.c_str());
+               rr->interrupted = false;
+            }
+
             if (timerDb->hasCharValue("STATE", tsDeleted))
                timerWasDeleted = yes;
             else
