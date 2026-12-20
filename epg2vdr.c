@@ -1166,7 +1166,10 @@ void cPluginEPG2VDR::MainThreadHook()
    cMenuEpgMatchRecordings::checkReturnPending();
 
    if (oUpdate)
+   {
       oUpdate->processRecordingStops();
+      oUpdate->takeSetup();
+   }
 }
 
 //***************************************************************************

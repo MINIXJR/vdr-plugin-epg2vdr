@@ -298,6 +298,48 @@ Index vdrs
 }
 
 // ----------------------------------------------------------------
+// Table VDR Devices
+//  - receiving devices of the VDRs, written by the epg2vdr plugin
+//  - kept if the VDR is detached
+// ----------------------------------------------------------------
+
+Table vdrdevices
+{
+   VDRUUID              ""  vdruuid              Ascii       40 Primary,
+   DEVICE               "number of the device at the VDR, starting with 1" device UInt 0 Primary,
+
+   INSSP                ""  inssp                Int          0 Meta,
+   UPDSP                ""  updsp                Int          0 Meta,
+
+   NAME                 ""  name                 Ascii      100 Data,
+   TYPE                 "informational, like DVB-S or IPTV" type Ascii 50 Data,
+   BONDGROUP            "devices with the same group share one sat cable, 0 not bonded" bondgroup UInt 0 Data,
+}
+
+// ----------------------------------------------------------------
+// Table VDR Channels
+//  - which device of a VDR can receive which channel (only channels of
+//    the channelmap), written by the epg2vdr plugin
+//  - encrypted channels are included, even without a suitable CAM
+//  - a device can receive channels of one transponder at the same time
+//  - devices of a bond group can only receive channels with the
+//    same bond key at the same time
+// ----------------------------------------------------------------
+
+Table vdrchannels
+{
+   VDRUUID              ""  vdruuid              Ascii       40 Primary,
+   CHANNELID            ""  channelid            Ascii       50 Primary,
+   DEVICE               "device of table vdrdevices" device  UInt         0 Primary,
+
+   INSSP                ""  inssp                Int          0 Meta,
+   UPDSP                ""  updsp                Int          0 Meta,
+
+   TRANSPONDER          ""  transponder          Ascii      150 Data,
+   BONDKEY              "only set for bonded devices" bondkey Ascii      200 Data,
+}
+
+// ----------------------------------------------------------------
 // Table Users
 // ----------------------------------------------------------------
 
