@@ -8,6 +8,7 @@
 #pragma once
 
 #include <mysql.h>
+#include <atomic>
 #include <queue>
 
 #include <vdr/status.h>
@@ -190,10 +191,13 @@ class cUpdate : public cThread, public cStatus, public cParameters
       int dbConnected(int force = no)
       { return connection && connection->isConnected() && (!force || connection->check() == success); }
       int checkConnection(int& timeout);
+      bool stopping()              { return !loopActive || !Running(); }
+      void setStep(const char* name);
 
       int refreshEpg(const char* channelid = 0, int maxTries = 5);
       cEvent* createEventFromRow(const cDbRow* row);
       int lookupVdrEventOf(int eId, const char* cId);
+      void persistFullReload();
       int storePicturesToFs();
       int cleanupPictures();
       int getOsd2WebPort();
@@ -223,7 +227,7 @@ class cUpdate : public cThread, public cStatus, public cParameters
       static bool recordingsScanActive();
       int updateRecordingDirectory(const char* name, int hierarchyLevels);
       int updatePendingRecordingInfoFiles();
-      int performRecordingActions();
+      int performRecordingActions(bool final = false);
       int storeAllRecordingInfoFiles();
       int updateRecordingInfoFiles();
 
@@ -232,7 +236,9 @@ class cUpdate : public cThread, public cStatus, public cParameters
       cDbConnection* connection {};
       cPluginEPG2VDR* plugin {};
       int handlerMaster {no};
-      int loopActive {no};
+      std::atomic<int> loopActive {no};
+      std::atomic<const char*> currentStep {"startup"};   // reported if the thread doesn't stop in time
+      std::atomic<time_t> currentStepAt {0};
       time_t nextEpgdUpdateAt {0};
       time_t lastUpdateAt {0};
       time_t lastEventsUpdateAt {0};
