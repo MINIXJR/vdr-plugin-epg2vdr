@@ -7,6 +7,7 @@
 
 #include <vdr/tools.h>
 #include <vdr/menu.h>
+#include <vdr/shutdown.h>
 
 #include "update.h"
 #include "ttools.h"
@@ -150,10 +151,14 @@ void cUpdate::Recording(const cDevice* Device, const char* Name, const char* Fil
 //  (got by cStatus::MsgRecording(....) above)
 //***************************************************************************
 
-int cUpdate::performRecordingActions()
+int cUpdate::performRecordingActions(bool final)
 {
    const int allowedBreakDuration {2};
    const int lateStartTolerance {60};      // seconds
+
+   // VDR stops the running recordings on exit, even before it stops the plugins
+
+   const bool exiting = final || ShutdownHandler.DoExit();
 
    // take the pending actions, the queue is filled by the status interface in an other thread
 
@@ -300,7 +305,10 @@ int cUpdate::performRecordingActions()
             else if (!rr->lastBreak)
                rr->lastBreak = time(0);   // store first break
 
-            if (!rr->lastBreak || time(0) - rr->lastBreak > allowedBreakDuration || time(0) >= rr->stopTime)
+            // exiting: VDR has stopped the running recordings since it is going to exit, they
+            //  will be resumed on next start -> an incomplete one isn't finished before its end
+
+            if (!rr->lastBreak || (!exiting && time(0) - rr->lastBreak > allowedBreakDuration) || time(0) >= rr->stopTime)
             {
                char* infoTxt;
                asprintf(&infoTxt, "Recording '%s' finished - %s complete (%d%%%s)", rr->file.c_str(), complete ? "" : "NOT",
