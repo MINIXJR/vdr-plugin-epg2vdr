@@ -1198,7 +1198,7 @@ int cUpdate::updateRecFolderOption()
 
    updateRecFolderOptionTrigger = no;
    recordingStateChangedTrigger = yes;
-   recordingFullReloadTrigger = yes;
+   recordingFullReloadTrigger = !commonFoldersAuto();   // the rows are converted by the update
 
    return done;
 }

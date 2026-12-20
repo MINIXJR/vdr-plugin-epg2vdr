@@ -194,6 +194,7 @@ class cMenuSetupEPG2VDR : public cMenuSetupPage
       int userCount {0};
       cStringList interfaceList;
       int interfaceIndex {0};
+      const char* commonRecFolders[3] {};
 };
 
 cMenuSetupEPG2VDR::cMenuSetupEPG2VDR()
@@ -303,7 +304,10 @@ void cMenuSetupEPG2VDR::Setup()
    cList<cOsdItem>::Last()->SetSelectable(false);
    Add(new cMenuEditBoolItem(tr("Share in Web"), &data.shareInWeb));
    Add(new cMenuEditBoolItem(tr("Create Timer Local"), &data.createTimerLocal));
-   Add(new cMenuEditBoolItem(tr("Have Common Recordings Folder (NAS)"), &data.useCommonRecFolder));
+   commonRecFolders[cEpg2VdrConfig::crfNone] = trVDR("no");
+   commonRecFolders[cEpg2VdrConfig::crfAll] = trVDR("yes");
+   commonRecFolders[cEpg2VdrConfig::crfAuto] = tr("automatic (network drives)");
+   Add(new cMenuEditStraItem(tr("Have Common Recordings Folder (NAS)"), &data.useCommonRecFolder, 3, commonRecFolders));
    Add(new cMenuEditIntItem(tr("Keep recordings of a missing storage [days]"), &data.missingStorageDays, 0, 9999, tr("unlimited")));
    Add(new cMenuEditStrListItem(tr("SVDRP Interface"), &interfaceIndex, &interfaceList));
    if (userCount && webLoginEnabled)
@@ -1058,6 +1062,7 @@ int cPluginEPG2VDR::recordingDetails(cEpgRecording_Details_Service_V1* rd)
 #if defined (APIVERSNUM) && (APIVERSNUM >= 20301)
    const char* videoBasePath = cVideoDirectory::Name();
    md5Buf md5path;
+   std::string path;
    time_t startTime {0};
    int pathOffset = 0;
 
@@ -1078,19 +1083,24 @@ int cPluginEPG2VDR::recordingDetails(cEpgRecording_Details_Service_V1* rd)
             pathOffset++;
       }
 
-      createMd5(recording->FileName()+pathOffset, md5path);
+      path = recording->FileName()+pathOffset;
       startTime = recording->Start();
    }
 
-   recordingListDb->clear();
-
-   recordingListDb->setValue("MD5PATH", md5path);
-   recordingListDb->setValue("STARTTIME", startTime);
-   recordingListDb->setValue("OWNER", Epg2VdrConfig.useCommonRecFolder ? "" : Epg2VdrConfig.uuid);
-
    cXml xml;
 
-   found = recordingListDb->find();
+   for (const auto& ref : oUpdate->recordingRefs(path))
+   {
+      createMd5(ref.path.c_str(), md5path);
+
+      recordingListDb->clear();
+      recordingListDb->setValue("MD5PATH", md5path);
+      recordingListDb->setValue("STARTTIME", startTime);
+      recordingListDb->setValue("OWNER", ref.uuid.c_str());
+
+      if ((found = recordingListDb->find()))
+         break;
+   }
 
    xml.create("epg2vdr");
 

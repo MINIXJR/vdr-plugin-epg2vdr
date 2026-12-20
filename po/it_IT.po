@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: VDR 1.5.7\n"
 "Report-Msgid-Bugs-To: <vdr@jwendel.de>\n"
-"POT-Creation-Date: 2026-11-09 17:55+0100\n"
+"POT-Creation-Date: 2026-12-20 17:53+0100\n"
 "PO-Revision-Date: 2009-08-27 21:45+0100\n"
 "Last-Translator: Diego Pierotto <vdr-italian@tiscali.it>\n"
 "Language-Team:  <vdr@linuxtv.org>\n"
@@ -114,7 +114,16 @@ msgstr ""
 msgid "Create Timer Local"
 msgstr ""
 
+msgid "automatic (network drives)"
+msgstr ""
+
 msgid "Have Common Recordings Folder (NAS)"
+msgstr ""
+
+msgid "Keep recordings of a missing storage [days]"
+msgstr ""
+
+msgid "unlimited"
 msgstr ""
 
 msgid "SVDRP Interface"
