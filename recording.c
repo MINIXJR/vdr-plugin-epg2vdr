@@ -5,6 +5,7 @@
  *
  */
 
+#include <algorithm>
 #include <set>
 #include <dirent.h>
 #include <vector>
@@ -102,7 +103,8 @@ int cUpdate::cleanupDeletedRecordings(int force)
    int delCnt = 0;
    md5Buf md5path;
    std::set<std::string> recMd5List;
-
+   std::set<std::string> recPaths;
+   int keptCnt = 0;
    int recordingCount = 0;
 
    // don't check against an incomplete recordings list,
@@ -111,7 +113,7 @@ int cUpdate::cleanupDeletedRecordings(int force)
    if (recordingsScanActive())
    {
       tell(1, "Video directory scan in progress, cleanup of deleted recordings postponed");
-      return done;
+      return fail;
    }
 
    // --------------------------
@@ -128,7 +130,7 @@ int cUpdate::cleanupDeletedRecordings(int force)
 
       recordingCount = recordings->Count();
 
-      if (recordingCount == lastRecordingCount && !force)
+      if (recordingCount == lastRecordingCount && !force && !recordingStorages.isCheckDue())
          return done;
 
       tell(0, "Cleanup deleted recordings at database%s", force ? " (forced)" : "");
@@ -149,8 +151,25 @@ int cUpdate::cleanupDeletedRecordings(int force)
 
          tell(5, "DEBUG: Recording: '%s' [%s]", rec->Title(), rec->FileName());
          recMd5List.insert(md5path);
+         recPaths.insert(rec->FileName()+pathOffset);
       }
    }  // release recordings lock
+
+   // recordings of a storage which isn't available now (NAS, ...) are not deleted
+
+   if (recordingStorages.begin(connection, Epg2VdrConfig.uuid, videoBasePath, recPaths,
+                               Epg2VdrConfig.missingStorageDays, Epg2VdrConfig.useCommonRecFolder) != success)
+   {
+      tell(0, "Error: Can't check the recording storages, cleanup of deleted recordings postponed");
+      return fail;
+   }
+
+   // additional recordings, e.g. of a storage which is available again -> update the table
+
+   if (!force && recordingCount > lastRecordingCount)
+      recordingStateChangedTrigger = yes;
+
+   keptFolders.clear();
 
    connection->startTransaction();
 
@@ -174,6 +193,17 @@ int cUpdate::cleanupDeletedRecordings(int force)
 
       if (recMd5List.find(recordingListDb->getStrValue("MD5PATH")) == recMd5List.end())
       {
+         if (recordingStorages.keep(notNull(recordingListDb->getStrValue("PATH"), ""),
+                                    recordingListDb->hasValue("VDRUUID", Epg2VdrConfig.uuid)))
+         {
+            keptCnt++;
+
+            if (!recordingListDb->getValue("FOLDER")->isEmpty())
+               keptFolders.insert(recordingListDb->getStrValue("FOLDER"));
+
+            continue;
+         }
+
          // not found, mark as deleted
 
          delCnt++;
@@ -183,6 +213,13 @@ int cUpdate::cleanupDeletedRecordings(int force)
    }
 
    selectRecordings->freeResult();
+
+   if (!stopping() && recordingStorages.end() != success)
+   {
+      connection->rollback();
+      tell(0, "Error: Can't store the recording storages, cleanup of deleted recordings postponed");
+      return fail;
+   }
 
    connection->commit();
 
@@ -194,7 +231,7 @@ int cUpdate::cleanupDeletedRecordings(int force)
 
    lastRecordingCount = recordingCount;
 
-   tell(0, "Info: Marked %d recordings as deleted", delCnt);
+   tell(0, "Info: Marked %d recordings as deleted, kept %d not known by VDR", delCnt, keptCnt);
 
    return success;
 }
@@ -460,11 +497,14 @@ int cUpdate::updateRecordingTable(int fullReload)
 
    std::vector<RecInfo> recInfos;
 
-   // first cleanup, at least to adjust count in 'lastRecordingCount'
+   // first cleanup, at least to adjust count in 'lastRecordingCount' and to detect
+   //   the folders we have to keep
    //   (on full reload the rows are removed below, within the transaction)
 
-   if (!fullReload)
-      cleanupDeletedRecordings(yes);
+   if (fullReload)
+      keptFolders.clear();
+   else if (cleanupDeletedRecordings(yes) != success)
+      return fail;
 
    // ----------------
    // snapshot of the recordings, the VDR lists are locked only while copying
@@ -570,6 +610,11 @@ int cUpdate::updateRecordingTable(int fullReload)
       recordingListDb->deleteWhere("vdruuid = '%s'", Epg2VdrConfig.uuid);
 
    recordingDirDb->deleteWhere("vdruuid = '%s'", Epg2VdrConfig.uuid);
+
+   // directories of the recordings only known by the database
+
+   for (const auto& folder : keptFolders)
+      dirCnt += updateRecordingDirectory((folder + "~").c_str(), std::count(folder.begin(), folder.end(), '~') + 1);
 
    for (const auto& ri : recInfos)
    {

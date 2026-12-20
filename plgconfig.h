@@ -29,6 +29,7 @@ struct cEpg2VdrConfig : public cEpgConfig
       int shareInWeb {true};            // 'am verbund teilnehmen'
       int createTimerLocal {false};
       int useCommonRecFolder {true};    // NAS
+      int missingStorageDays {30};      // keep the recordings of a missing storage at the database, 0 -> without limit
       int xchgOkBlue {false};
 
       int replaceScheduleMenu {false};

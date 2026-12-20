@@ -788,6 +788,7 @@ int cUpdate::exitDb()
    }
 
    cParameters::exitDb();
+   recordingStorages.close();
 
    delete selectAllImages;           selectAllImages = 0;
    delete selectUpdEvents;           selectUpdEvents = 0;
