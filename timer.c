@@ -1105,10 +1105,23 @@ int cUpdate::recordingChanged()
 
             // finished already before VDR was stopped -> the gap is behind the required length
 
-            if (rr->interrupted && !rr->finished && timerDb->hasCharValue("STATE", tsFinished))
+            if (rr->interrupted && !rr->finished)
             {
-               tell(1, "Info: Recording '%s' was already complete before VDR was stopped", rr->file.c_str());
-               rr->interrupted = false;
+               bool wasComplete = timerDb->hasCharValue("STATE", tsFinished);
+
+               if (!wasComplete && rr->doneid != na)
+               {
+                  timerDoneDb->clear();
+                  timerDoneDb->setValue("ID", rr->doneid);
+                  wasComplete = timerDoneDb->find() && timerDoneDb->hasCharValue("STATE", tdsRecordingDone);
+                  timerDoneDb->reset();
+               }
+
+               if (wasComplete)
+               {
+                  tell(1, "Info: Recording '%s' was already complete before VDR was stopped", rr->file.c_str());
+                  rr->interrupted = false;
+               }
             }
 
             if (timerDb->hasCharValue("STATE", tsDeleted))
