@@ -563,6 +563,15 @@ Table recordinglist
    INUSE                ""                        inuse            UInt         1 Data,
    JOB                  ""                        job              Ascii        1 Data,
 
+   // damaged parts of the recording, written by epg2vdr
+
+   DONEID               "timersdone.id of the timer"     doneid     UInt         0 Data,
+   ERRSPOTS             "count of all error spots"       errspots   UInt         0 Data,
+   ERRSPOTSBC           "... within the broadcast"       errspotsbc UInt         0 Data,
+   ERRINFO              "position [s] + B|A|O|U of the spots" errinfo Ascii    500 Data,
+   ERRSOURCE            "source of the classification: M|V|E|C, N none, - position unknown" errsource Ascii 1 Data,
+   ERRCHECK             "checksum, changed files -> classify again" errcheck UInt 0 Data,
+
    GROUP                "category/genre group (for menu)"  recgroup   Ascii      100 Data,
    NGENRE               "normalized genre (for menu)"      ngenre     Ascii      50  Data,
 
