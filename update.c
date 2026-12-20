@@ -1582,8 +1582,8 @@ void cUpdate::Action()
          lastRecordingDeleteAt = time(0);
       }
 
-      // error spots of the recordings, also from time to time since the cutting
-      //   marks (e.g. of markad) are written or changed without any notification
+      // error spots of the recordings, the recent ones also from time to time since the
+      //   cutting marks (e.g. of markad) are written or changed without any notification
 
       setStep("recording errors");
 
