@@ -294,6 +294,8 @@ std::string cRecordingErrors::toString(size_t maxLength) const
 // Update Recording Errors
 //  - the index files are only read if something has changed, limited per call
 //    since the first run has to read the files of all recordings with errors
+//  - the regular check without a trigger is limited to recent recordings, to
+//    not wake up the disks of a NAS each time
 //***************************************************************************
 
 int cUpdate::updateRecordingErrors()
@@ -304,6 +306,8 @@ int cUpdate::updateRecordingErrors()
    std::vector<cRecordingErrors::Recording> recordings;
    const time_t startedAt = time(0);
    long tolerance {5};
+   long checkDays {14};
+   time_t since {0};
    int count {0};
 
    // still reading the video directory, try again later
@@ -312,6 +316,10 @@ int cUpdate::updateRecordingErrors()
       return done;
 
    getParameter("epgd", "recErrorTolerance", tolerance);
+   getParameter("epgd", "recErrorCheckDays", checkDays);
+
+   if (!recordingErrorsTrigger)
+      since = time(0) - checkDays * tmeSecondsPerDay;
 
    {
       GET_RECORDINGS_READ(vdrRecordings);
@@ -320,7 +328,7 @@ int cUpdate::updateRecordingErrors()
       {
          const cRecordingInfo* info = rec->Info();
 
-         if (!info || recordingErrorsOf(info) <= 0 || rec->IsPesRecording() || rec->IsInUse())
+         if (!info || recordingErrorsOf(info) <= 0 || rec->IsPesRecording() || rec->IsInUse() || rec->Start() < since)
             continue;
 
          cRecordingErrors::Recording r;
