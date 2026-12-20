@@ -233,6 +233,7 @@ class cUpdate : public cThread, public cStatus, public cParameters
       int performRecordingActions(bool final = false);
       int storeAllRecordingInfoFiles();
       int updateRecordingInfoFiles();
+      int updateRecordingErrors();
 
       // data
 
@@ -268,6 +269,9 @@ class cUpdate : public cThread, public cStatus, public cParameters
       int manualTrigger {no};
       int recordingStateChangedTrigger {yes};
       int recordingFullReloadTrigger {no};
+      int recordingErrorsTrigger {no};
+      time_t recordingErrorsCheckAt {0};
+      std::string recordingErrorsLast;         // continue behind this recording
       int storeAllRecordingInfoFilesTrigger {no};
       int updateRecFolderOptionTrigger {no};
       int switchTimerTrigger {no};

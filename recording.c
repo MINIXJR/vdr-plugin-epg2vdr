@@ -14,6 +14,7 @@
 
 #include "lib/common.h"
 #include "update.h"
+#include "recerrors.h"
 
 //***************************************************************************
 // Is Protected
@@ -493,6 +494,8 @@ int cUpdate::updateRecordingTable(int fullReload)
       std::string channelName;
       int hasChannel {no};
       int eventId {0};
+      int errors {na};
+      int doneId {0};
    };
 
    std::vector<RecInfo> recInfos;
@@ -555,6 +558,9 @@ int cUpdate::updateRecordingTable(int fullReload)
 
             if (recInfo->Title())
                ri.title = recInfo->Title();
+
+            ri.errors = recordingErrorsOf(recInfo);
+            ri.doneId = doneIdOf(recInfo);
 
             if (recInfo->GetEvent())
             {
@@ -680,6 +686,20 @@ int cUpdate::updateRecordingTable(int fullReload)
       recordingListDb->setValue("EVENTID", ri.eventId);
       recordingListDb->setValue("CHANNELID", ri.channelId.c_str());
       recordingListDb->setValue("FSK", fsk);
+
+      if (ri.doneId > 0)
+         recordingListDb->setValue("DONEID", ri.doneId);
+
+      // without errors there is nothing to look for, else see updateRecordingErrors()
+
+      if (!ri.errors && !ri.inUse && !recordingListDb->hasValue("ERRSOURCE", "N"))
+      {
+         recordingListDb->setValue("ERRSPOTS", 0L);
+         recordingListDb->setValue("ERRSPOTSBC", 0L);
+         recordingListDb->setValue("ERRINFO", "");
+         recordingListDb->setValue("ERRSOURCE", "N");
+         recordingListDb->setValue("ERRCHECK", 0L);      // classify again if errors are reported later
+      }
 
       if (ri.longdescription.length())
          recordingListDb->setValue("LONGDESCRIPTION", ri.longdescription.c_str());

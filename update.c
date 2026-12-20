@@ -1513,6 +1513,7 @@ void cUpdate::Action()
             {
                recordingFullReloadTrigger = no;
                recordingStateChangedTrigger = no;
+               recordingErrorsTrigger = yes;
             }
          }
       }
@@ -1524,6 +1525,14 @@ void cUpdate::Action()
          updateRecordingInfoFiles();
          lastRecordingDeleteAt = time(0);
       }
+
+      // error spots of the recordings, the recent ones also from time to time since the
+      //   cutting marks (e.g. of markad) are written or changed without any notification
+
+      setStep("recording errors");
+
+      if (dbConnected() && (recordingErrorsTrigger || recordingErrorsCheckAt < time(0)))
+         updateRecordingErrors();
 
       setStep("store all recording info files");
 
