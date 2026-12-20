@@ -1,3 +1,10 @@
+vdr-plugin-epg2vdr (1.2.27+git20261220-196-dd653c4-1minixjr0~noble+local-1) noble; urgency=medium
+
+  * Recordings interrupted by a stop or crash of VDR are marked as
+    failed and remain failed after a resume
+
+ -- VDR Builder <builder@localhost>  Sun, 20 Dec 2026 14:56:39 +0100
+
 vdr-plugin-epg2vdr (1.2.27+git20261219-216-23a3282-1minixjr0~noble+local-1) noble; urgency=medium
 
   * Keep the recordings of a missing storage (NAS, USB disk, ...) at the
