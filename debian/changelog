@@ -1,3 +1,10 @@
+vdr-plugin-epg2vdr (1.2.27+git20261220-210-8a63ce9-1minixjr0~noble+local-1) noble; urgency=medium
+
+  * Detect common recording folders (NAS) automatically, new choice of
+    the setup option
+
+ -- VDR Builder <builder@localhost>  Sun, 20 Dec 2026 18:24:58 +0100
+
 vdr-plugin-epg2vdr (1.2.27+git20261220-206-93b3945-1minixjr0~noble+local-1) noble; urgency=medium
 
   * Check only recent recordings hourly for changed cutting marks
