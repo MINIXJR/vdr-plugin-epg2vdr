@@ -336,7 +336,8 @@ class cUpdate : public cThread, public cStatus, public cParameters
 
       std::queue<std::string> pendingNewRecordings;        // recordings to store details (obsolete if pendingRecordingActions implemented finally)
       std::queue<RecordingAction> pendingRecordingActions; // recordings actions (start/stop)
-      std::set<std::string> resumedRecordings;             // directories of resumed recordings, protected by pendingRecMutex
+      std::set<std::string> startedRecordings;             // directories of all recordings started since VDR is running
+      std::set<std::string> resumedRecordings;             // directories of recordings resumed after a stop of VDR
       cMutex pendingRecMutex;
 
       // timers with a running recording to delete, done by VDRs main thread
