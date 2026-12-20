@@ -799,6 +799,8 @@ int cUpdate::exitDb()
    delete updateChannelOfMap;        updateChannelOfMap = 0;
 
    channelMapSynced = no;            // sync again after (re)connect
+   deviceInfo.close();
+   deviceInfoCheckAt = 0;
    delete selectComponentsOf;        selectComponentsOf = 0;
    delete selectMasterVdr;           selectMasterVdr = 0;
    delete deleteTimer;               deleteTimer = 0;
@@ -1122,6 +1124,40 @@ int cUpdate::updateChannelMap()
 #endif
 
    return done;
+}
+
+//***************************************************************************
+// Update Device Info
+//  - publish which device of this VDR can receive which channel
+//***************************************************************************
+
+int cUpdate::updateDeviceInfo()
+{
+   // the devices, the setup and the channels rarely change
+
+   if (deviceInfoCheckAt + 5*tmeSecondsPerMinute > time(0))
+      return done;
+
+   std::set<std::string> channelIds;
+
+   mapDb->clear();
+
+   int f = selectChannelsOfMap->find();
+
+   if (f == fail)
+      return fail;
+
+   for (; f; f = selectChannelsOfMap->fetch())
+      channelIds.insert(mapDb->getStrValue("CHANNELID"));
+
+   selectChannelsOfMap->freeResult();
+
+   if (channelIds.empty())
+      return done;                   // not filled yet, don't drop our rows
+
+   deviceInfoCheckAt = time(0);
+
+   return deviceInfo.update(connection, Epg2VdrConfig.uuid, channelIds);
 }
 
 // // ***************************************************************************
@@ -1488,6 +1524,9 @@ void cUpdate::Action()
          channelMapSynced = no;
       else if (dbConnected())
          updateChannelMap();
+
+      if (dbConnected())
+         updateDeviceInfo();
 
       // if (Epg2VdrConfig.shareInWeb)
       {

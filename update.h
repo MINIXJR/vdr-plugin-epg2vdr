@@ -18,6 +18,7 @@
 #include "lib/vdrlocks.h"
 #include "lib/xml.h"
 
+#include "deviceinfo.h"
 #include "epg2vdr.h"
 #include "parameters.h"
 
@@ -147,6 +148,7 @@ class cUpdate : public cThread, public cStatus, public cParameters
       void triggerTimerJobs();
       void epgdStateChange(const char* state);
       void processRecordingStops();     // called by VDRs main thread (MainThreadHook)
+      void takeSetup()             { deviceInfo.takeSetup(); }   // "
 
    protected:
 
@@ -185,6 +187,7 @@ class cUpdate : public cThread, public cStatus, public cParameters
       void processEvents();
       int isHandlerMaster();
       int updateChannelMap();
+      int updateDeviceInfo();
       void updateVdrData();
       int updateRecFolderOption();
       int dbConnected(int force = no)
@@ -254,6 +257,8 @@ class cUpdate : public cThread, public cStatus, public cParameters
       cStateKey channelsStateKey;
       int channelMapSynced {no};
       time_t channelMapSyncAt {0};
+      cDeviceInfo deviceInfo;
+      time_t deviceInfoCheckAt {0};
       int manualTrigger {no};
       int recordingStateChangedTrigger {yes};
       int recordingFullReloadTrigger {no};
