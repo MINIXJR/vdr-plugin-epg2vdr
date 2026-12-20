@@ -304,6 +304,7 @@ void cMenuSetupEPG2VDR::Setup()
    Add(new cMenuEditBoolItem(tr("Share in Web"), &data.shareInWeb));
    Add(new cMenuEditBoolItem(tr("Create Timer Local"), &data.createTimerLocal));
    Add(new cMenuEditBoolItem(tr("Have Common Recordings Folder (NAS)"), &data.useCommonRecFolder));
+   Add(new cMenuEditIntItem(tr("Keep recordings of a missing storage [days]"), &data.missingStorageDays, 0, 9999, tr("unlimited")));
    Add(new cMenuEditStrListItem(tr("SVDRP Interface"), &interfaceIndex, &interfaceList));
    if (userCount && webLoginEnabled)
       Add(new cMenuEditStraItem(tr("User"), (int*)&data.userIndex, userCount, userList));
@@ -379,6 +380,7 @@ void cMenuSetupEPG2VDR::Store()
    SetupStore("ShowEmptyChannels", Epg2VdrConfig.showEmptyChannels);
    SetupStore("CloseOnSwith", Epg2VdrConfig.closeOnSwith);
    SetupStore("UseCommonRecFolder", Epg2VdrConfig.useCommonRecFolder);
+   SetupStore("MissingStorageDays", Epg2VdrConfig.missingStorageDays);
    SetupStore("ReplaceScheduleMenu", Epg2VdrConfig.replaceScheduleMenu);
    SetupStore("ReplaceTimerMenu", Epg2VdrConfig.replaceTimerMenu);
    SetupStore("ExtendedEpgData2Aux", Epg2VdrConfig.extendedEpgData2Aux);
@@ -1213,6 +1215,7 @@ bool cPluginEPG2VDR::SetupParse(const char *Name, const char *Value)
    else if (!strcasecmp(Name, "ActiveOnEpgd"))         Epg2VdrConfig.activeOnEpgd = atoi(Value);
    else if (!strcasecmp(Name, "ScheduleBoot"))         Epg2VdrConfig.scheduleBoot = atoi(Value);
    else if (!strcasecmp(Name, "UseCommonRecFolder"))   Epg2VdrConfig.useCommonRecFolder = atoi(Value);
+   else if (!strcasecmp(Name, "MissingStorageDays"))   Epg2VdrConfig.missingStorageDays = atoi(Value);
    else if (!strcasecmp(Name, "ShareInWeb"))           Epg2VdrConfig.shareInWeb = atoi(Value);
    else if (!strcasecmp(Name, "CreateTimerLocal"))     Epg2VdrConfig.createTimerLocal = atoi(Value);
    else if (!strcasecmp(Name, "XChgKeyOkBlue"))        Epg2VdrConfig.xchgOkBlue = atoi(Value);

@@ -112,6 +112,12 @@ msgstr "Erstelle Timer lokal"
 msgid "Have Common Recordings Folder (NAS)"
 msgstr "Zentrale Aufnahmeablage (NAS)"
 
+msgid "Keep recordings of a missing storage [days]"
+msgstr "Aufnahmen fehlender Ablagen behalten [Tage]"
+
+msgid "unlimited"
+msgstr "unbegrenzt"
+
 msgid "SVDRP Interface"
 msgstr ""
 
