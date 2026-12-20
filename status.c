@@ -137,13 +137,15 @@ void cUpdate::Recording(const cDevice* Device, const char* Name, const char* Fil
    // VDR continues a recording with a further file. Check it right now, later the
    //  file could also exist since the first one has reached its maximum size
 
-   bool resumed = On && access((action.fileName + "/00002.ts").c_str(), F_OK) == 0;
+   const bool continued = On && access((action.fileName + "/00002.ts").c_str(), F_OK) == 0;
 
    {
       cMutexLock lock(&pendingRecMutex);   // the queues are processed by our thread
       pendingRecordingActions.push(action);
 
-      if (resumed)
+      // continued but not started by this run of VDR -> resumed after a stop (or crash) of VDR
+
+      if (On && startedRecordings.insert(action.fileName).second && continued)
          resumedRecordings.insert(action.fileName);
 
       if (On)
@@ -175,6 +177,16 @@ int cUpdate::performRecordingActions(bool final)
    {
       cMutexLock lock(&pendingRecMutex);
       std::swap(actions, pendingRecordingActions);
+   }
+
+   // the last call, judge also a recording which is just in a break (its stop was already processed)
+
+   if (final)
+   {
+      cMutexLock lock(&runningRecMutex);
+
+      if (runningRecordings.First())
+         actions.push({ "", "", na, false });
    }
 
    if (actions.empty())
@@ -289,6 +301,9 @@ int cUpdate::performRecordingActions(bool final)
             const cTimer* t = Timers->GetById(rr->id, rr->remote);
 
             if (t && t->Recording())
+               continue;
+
+            if (action.fileName.empty() && (rr->finished || rr->fileName.empty()))   // last call, see above
                continue;
 
             tell(2,"Info: Valid timer for recording '%s' on Server '%s'", rr->file.c_str(), rr->remote);
