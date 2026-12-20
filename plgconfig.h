@@ -18,6 +18,13 @@ struct cEpg2VdrConfig : public cEpgConfig
 {
    public:
 
+      enum CommonRecFolder
+      {
+         crfNone,     // all recordings are only available for this VDR
+         crfAll,      // the whole video directory is shared with the other VDRs
+         crfAuto      // the network drives are shared, detected by cRecordingStorages
+      };
+
       cEpg2VdrConfig() : cEpgConfig() {};
 
       int mainmenuVisible {true};
@@ -28,7 +35,7 @@ struct cEpg2VdrConfig : public cEpgConfig
       int masterMode {0};
       int shareInWeb {true};            // 'am verbund teilnehmen'
       int createTimerLocal {false};
-      int useCommonRecFolder {true};    // NAS
+      int useCommonRecFolder {crfAll};  // NAS, see CommonRecFolder
       int missingStorageDays {30};      // keep the recordings of a missing storage at the database, 0 -> without limit
       int xchgOkBlue {false};
 

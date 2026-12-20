@@ -387,9 +387,11 @@ int cUpdate::updateRecordingErrors()
       recordingListDb->clear();
       recordingListDb->setValue("MD5PATH", md5path);
       recordingListDb->setValue("STARTTIME", r.start);
-      recordingListDb->setValue("OWNER", Epg2VdrConfig.useCommonRecFolder ? "" : Epg2VdrConfig.uuid);
+      recordingListDb->setValue("OWNER", recordingOwner(recordingStorages.shareOf(path).kind));
 
-      if (recordingListDb->find())
+      // a recording of a common folder is checked by the VDR which cares about its row
+
+      if (recordingListDb->find() && (!commonFoldersAuto() || recordingListDb->hasValue("VDRUUID", Epg2VdrConfig.uuid)))
       {
          cRecordingErrors errors(r, tolerance * tmeSecondsPerMinute);
          long checksum = errors.getChecksum();

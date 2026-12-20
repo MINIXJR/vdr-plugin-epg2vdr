@@ -99,6 +99,152 @@ bool cUpdate::recordingsScanActive()
    return active;
 }
 
+//***************************************************************************
+// Recording List Lock
+//***************************************************************************
+
+cUpdate::cRecordingListLock::cRecordingListLock(cDbConnection* aConnection, bool aNeeded)
+   : connection(aConnection), needed(aNeeded)
+{
+   int result {0};
+
+   locked = !needed
+      || (connection->query(result, "select ifnull(get_lock(concat(database(), '.recordinglist'), 2), 0)") == success && result);
+
+   if (!locked)
+      tell(1, "Info: Recording list is just updated by an other VDR, trying again later");
+}
+
+cUpdate::cRecordingListLock::~cRecordingListLock()
+{
+   int result {0};
+
+   if (needed && locked && connection->isConnected())
+      connection->query(result, "select ifnull(release_lock(concat(database(), '.recordinglist')), 0)");
+}
+
+//***************************************************************************
+// Recording Owner
+//  - empty for the recordings of a common folder
+//***************************************************************************
+
+const char* cUpdate::recordingOwner(cRecordingStorages::Share::Kind kind) const
+{
+   if (commonFoldersAuto())
+      return kind == cRecordingStorages::Share::kCommon ? "" : Epg2VdrConfig.uuid;
+
+   return Epg2VdrConfig.useCommonRecFolder ? "" : Epg2VdrConfig.uuid;
+}
+
+//***************************************************************************
+// Recording Refs
+//***************************************************************************
+
+std::vector<cRecordingStorages::Share::Other> cUpdate::recordingRefs(const std::string& path) const
+{
+   if (!commonFoldersAuto())
+      return { { recordingOwner(cRecordingStorages::Share::kPrivate), path } };
+
+   std::vector<cRecordingStorages::Share::Other> refs;
+   const cRecordingStorages::Share share = recordingStorages.shareOf(path);
+
+   for (const auto& other : share.others)
+   {
+      refs.push_back(other);
+      refs.push_back({ "", other.path });
+   }
+
+   if (share.kind == cRecordingStorages::Share::kPrivate)
+      refs.push_back({ Epg2VdrConfig.uuid, path });
+
+   refs.push_back({ "", path });
+
+   if (share.kind != cRecordingStorages::Share::kPrivate)
+      refs.push_back({ Epg2VdrConfig.uuid, path });
+
+   return refs;
+}
+
+//***************************************************************************
+// Select Recording Keys
+//***************************************************************************
+
+static std::string recordingKey(const char* md5path, time_t start)
+{
+   return std::string(md5path) + "/" + std::to_string(start);
+}
+
+int cUpdate::selectRecordingKeys(std::set<std::string>& privateKeys, std::set<std::string>& commonKeys)
+{
+   MYSQL_RES* res {};
+
+   if (connection->query("select md5path, starttime, owner from %s where vdruuid = '%s' and (state <> 'D' or state is null)",
+                         recordingListDb->TableName(), Epg2VdrConfig.uuid) != success
+       || !(res = mysql_store_result(connection->getMySql())))
+      return fail;
+
+   while (MYSQL_ROW row = mysql_fetch_row(res))
+      (isEmpty(row[2]) ? commonKeys : privateKeys).insert(recordingKey(row[0], atol(row[1])));
+
+   mysql_free_result(res);
+
+   return success;
+}
+
+//***************************************************************************
+// Change Recording Owner
+//  - part of the primary key, an already existing row of the new owner wins
+//***************************************************************************
+
+int cUpdate::changeRecordingOwner(const char* md5path, time_t start, const char* from, const char* to)
+{
+   if (connection->query("update ignore %s set owner = '%s' where md5path = '%s' and starttime = %ld and owner = '%s'",
+                         recordingListDb->TableName(), to, md5path, (long)start, from) != success)
+      return fail;
+
+   return recordingListDb->deleteWhere("md5path = '%s' and starttime = %ld and owner = '%s'", md5path, (long)start, from);
+}
+
+//***************************************************************************
+// Is Listed By Other
+//  - recording at the video directory of an other VDR, available at the
+//    database by this one?
+//***************************************************************************
+
+bool cUpdate::isListedByOther(const cRecordingStorages::Share& share, const char* path, time_t start)
+{
+   for (const auto& other : share.others)
+   {
+      md5Buf md5path;
+
+      createMd5(other.path.c_str(), md5path);
+
+      for (const char* owner : { other.uuid.c_str(), "" })
+      {
+         recordingListDb->clear();
+         recordingListDb->setValue("MD5PATH", md5path);
+         recordingListDb->setValue("STARTTIME", start);
+         recordingListDb->setValue("OWNER", owner);
+
+         // with the same path it may be our own row (option changed), this doesn't count
+
+         bool found = recordingListDb->find() && !recordingListDb->hasValue("STATE", "D")
+            && (other.path != path || !recordingListDb->hasValue("VDRUUID", Epg2VdrConfig.uuid));
+
+         recordingListDb->reset();
+
+         if (found)
+            return true;
+      }
+   }
+
+   return false;
+}
+
+//***************************************************************************
+// Cleanup Deleted Recordings
+//***************************************************************************
+
 int cUpdate::cleanupDeletedRecordings(int force)
 {
    int delCnt = 0;
@@ -165,6 +311,13 @@ int cUpdate::cleanupDeletedRecordings(int force)
       return fail;
    }
 
+   // not before the access to the storages, it may block if a network drive is gone
+
+   cRecordingListLock lock(connection, commonFoldersAuto());
+
+   if (!lock.isLocked())
+      return fail;
+
    // additional recordings, e.g. of a storage which is available again -> update the table
 
    if (!force && recordingCount > lastRecordingCount)
@@ -186,9 +339,27 @@ int cUpdate::cleanupDeletedRecordings(int force)
          if (!recordingListDb->hasValue("OWNER", "") || !Epg2VdrConfig.useCommonRecFolder)
             continue;
 
+         if (commonFoldersAuto())
+         {
+            // only the common folders this VDR has access to
+
+            const std::string path = recordingListDb->getStrValue("PATH");
+
+            if (recordingStorages.shareOf(path).kind != cRecordingStorages::Share::kCommon
+                || !recordingStorages.isSameLocation(path, recordingListDb->getStrValue("VDRUUID")))
+               continue;
+         }
+
          // sonderlocke, das mounted ggf. nicht jeder überall
 
-         if (recordingListDb->getIntValue("FSK"))
+         else if (recordingListDb->getIntValue("FSK"))
+            continue;
+
+         // the folder of a VDR which detects them automatically may be unknown here
+
+         else if (recordingStorages.isAutoVdr(recordingListDb->getStrValue("VDRUUID"))
+                  && !recordingStorages.isSameLocation(recordingListDb->getStrValue("PATH"),
+                                                       recordingListDb->getStrValue("VDRUUID")))
             continue;
       }
 
@@ -350,7 +521,7 @@ int cUpdate::storeAllRecordingInfoFiles()
       {
          // nicht zuständig wenn OWNER nicht leer oder ich nicht am NAS Verbund teilnehme
 
-         if (!recordingListDb->hasValue("OWNER", "") || !Epg2VdrConfig.useCommonRecFolder)
+         if (!recordingListDb->hasValue("OWNER", "") || !Epg2VdrConfig.useCommonRecFolder || commonFoldersAuto())
             continue;
       }
 
@@ -431,6 +602,12 @@ int cUpdate::updateRecordingInfoFiles()
    {
       char* path;
 
+      // the one which cares about the common recording does it
+
+      if (commonFoldersAuto() && recordingListDb->hasValue("OWNER", "")
+          && !recordingListDb->hasValue("VDRUUID", Epg2VdrConfig.uuid))
+         continue;
+
       asprintf(&path, "%s/%s", videoBasePath, recordingListDb->getStrValue("PATH"));
 
       // only update if this VDR can access the recording folder ...
@@ -474,7 +651,9 @@ int cUpdate::updateRecordingInfoFiles()
 
 int cUpdate::updateRecordingTable(int fullReload)
 {
-   int count = 0, insCnt = 0, updCnt = 0, dirCnt = 0;
+   int count = 0, insCnt = 0, updCnt = 0, dirCnt = 0, otherCnt = 0, missCnt = 0;
+   std::set<std::string> privateKeys;          // own rows which may have to be converted
+   std::set<std::string> commonKeys;
 
    struct RecInfo
    {
@@ -496,6 +675,8 @@ int cUpdate::updateRecordingTable(int fullReload)
       int eventId {0};
       int errors {na};
       int doneId {0};
+      int fsk {no};
+      int exists {yes};
    };
 
    std::vector<RecInfo> recInfos;
@@ -605,6 +786,29 @@ int cUpdate::updateRecordingTable(int fullReload)
    if (stopping())
       return fail;
 
+   // look for the recordings before the recording list gets locked for the other VDRs,
+   //   the access may block if a network drive is gone
+
+   if (commonFoldersAuto())
+   {
+      for (auto& ri : recInfos)
+      {
+         if (stopping())
+            return fail;
+
+         ri.exists = folderExists(ri.fileName.c_str());
+         ri.fsk = ri.exists && isProtected(ri.fileName.c_str());
+      }
+   }
+
+   // common rows are also used by VDRs which detect the folders automatically
+
+   const bool keepCommon = fullReload && recordingStorages.hasAutoVdrs();
+   cRecordingListLock lock(connection, commonFoldersAuto() || keepCommon);
+
+   if (!lock.isLocked())
+      return fail;
+
    // ----------------
    // update the database, without holding a VDR lock
 
@@ -613,7 +817,14 @@ int cUpdate::updateRecordingTable(int fullReload)
    connection->startTransaction();
 
    if (fullReload)
-      recordingListDb->deleteWhere("vdruuid = '%s'", Epg2VdrConfig.uuid);
+      recordingListDb->deleteWhere("vdruuid = '%s'%s", Epg2VdrConfig.uuid, keepCommon ? " and owner <> ''" : "");
+
+   if (commonFoldersAuto() && selectRecordingKeys(privateKeys, commonKeys) != success)
+   {
+      connection->rollback();
+      tell(0, "Error: Can't select the recordings of this VDR, trying again later");
+      return fail;
+   }
 
    recordingDirDb->deleteWhere("vdruuid = '%s'", Epg2VdrConfig.uuid);
 
@@ -651,6 +862,15 @@ int cUpdate::updateRecordingTable(int fullReload)
       if (ri.hierarchyLevels > 0)
          dirCnt += updateRecordingDirectory(ri.name.c_str(), ri.hierarchyLevels);
 
+      // deleted or moved by an other VDR and this one hasn't read the directory again yet,
+      //   or the network drive isn't available -> leave the row as it is
+
+      if (!ri.exists)
+      {
+         missCnt++;
+         continue;
+      }
+
       // check if recording is registered
 
       if (strncmp(ri.fileName.c_str(), videoBasePath, strlen(videoBasePath)) == 0)
@@ -663,16 +883,70 @@ int cUpdate::updateRecordingTable(int fullReload)
 
       createMd5(ri.fileName.c_str()+pathOffset, md5path);
 
-      fsk = isProtected(ri.fileName.c_str());
+      cRecordingStorages::Share share;
+
+      if (commonFoldersAuto())
+         share = recordingStorages.shareOf(ri.fileName.c_str()+pathOffset);
+
+      const std::string key = recordingKey(md5path, ri.start);
+      const bool common = share.kind == cRecordingStorages::Share::kCommon;
+      const char* owner = recordingOwner(share.kind);
+
+      // at the video directory of an other VDR and already listed by this one
+
+      if (share.kind == cRecordingStorages::Share::kOther && isListedByOther(share, ri.fileName.c_str()+pathOffset, ri.start))
+      {
+         if (privateKeys.count(key) || commonKeys.count(key))
+            recordingListDb->deleteWhere("md5path = '%s' and starttime = %ld and vdruuid = '%s'",
+                                         md5path, (long)ri.start, Epg2VdrConfig.uuid);
+         otherCnt++;
+         continue;
+      }
+
+      // the network drive became available right now, the next update cares about it
+
+      if (share.kind == cRecordingStorages::Share::kMissing && commonKeys.count(key))
+      {
+         otherCnt++;
+         continue;
+      }
+
+      // convert the row if the kind of the storage has changed
+
+      int converted {success};
+
+      if (common && privateKeys.count(key))
+         converted = changeRecordingOwner(md5path, ri.start, Epg2VdrConfig.uuid, "");
+      else if (commonFoldersAuto() && !common && commonKeys.count(key))
+         converted = changeRecordingOwner(md5path, ri.start, "", Epg2VdrConfig.uuid);
+
+      if (converted != success)
+      {
+         connection->rollback();
+         tell(0, "Error: Recording table update failed, trying again later (%d recordings processed)", count);
+         return fail;
+      }
+
+      fsk = commonFoldersAuto() ? ri.fsk : isProtected(ri.fileName.c_str());
 
       recordingListDb->clear();
 
       recordingListDb->setValue("MD5PATH", md5path);
       recordingListDb->setValue("STARTTIME", ri.start);
-      recordingListDb->setValue("OWNER", Epg2VdrConfig.useCommonRecFolder ? "" : Epg2VdrConfig.uuid);
+      recordingListDb->setValue("OWNER", owner);
 
       insert = !recordingListDb->find();
       recordingListDb->clearChanged();
+
+      // an other VDR cares about this row, except this one is recording
+
+      if (common && !insert && !recordingListDb->hasValue("STATE", "D") && ri.inUse != ruTimer
+          && share.vdrs.count(notNull(recordingListDb->getStrValue("VDRUUID"), "")))
+      {
+         recordingListDb->reset();
+         otherCnt++;
+         continue;
+      }
 
       // base data ..
 
@@ -728,7 +1002,7 @@ int cUpdate::updateRecordingTable(int fullReload)
 
       // don't toggle uuid if already set!
 
-      if (recordingListDb->getValue("VDRUUID")->isNull())
+      if (common || recordingListDb->getValue("VDRUUID")->isNull())
           recordingListDb->setValue("VDRUUID", Epg2VdrConfig.uuid);
 
       if (recordingListDb->getValue("IMGID")->isEmpty())
@@ -822,6 +1096,12 @@ int cUpdate::updateRecordingTable(int fullReload)
    }
 
    tell(0, "Info: Found %d recordings; %d inserted; %d updated and %d directories", count, insCnt, updCnt, dirCnt);
+
+   if (otherCnt)
+      tell(0, "Info: %d further recordings are listed by the other VDRs", otherCnt);
+
+   if (missCnt)
+      tell(0, "Info: %d recordings known by VDR aren't available now", missCnt);
 
    // create info files for new recordings
 

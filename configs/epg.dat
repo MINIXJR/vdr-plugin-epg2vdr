@@ -671,6 +671,7 @@ Table vdrstorages
 
    PATH                 "relative to the video directory, empty for the video directory itself" path Ascii 1000 Data,
    MOUNTPOINT           "of the file system, links resolved" mountpoint Ascii 1000 Data,
+   SOURCE               "location of a network drive <host>:<directory>, else empty" source Ascii 1000 Data,
    MISSINGDAYS          "days it was noticed as missing, 0 available" missingdays UInt 0 Data,
    LASTMISSING          "last increment of missingdays" lastmissing Int 0 Data,
 }

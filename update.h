@@ -148,6 +148,10 @@ class cUpdate : public cThread, public cStatus, public cParameters
       int triggerEpgUpdate(int reload = no);
       int triggerRecUpdate();
       int commonRecFolderOptionChanged();
+
+      // possible rows of a recording at the recordinglist (uuid -> owner), the best one first
+
+      std::vector<cRecordingStorages::Share::Other> recordingRefs(const std::string& path) const;
       int triggerStoreInfoFiles();
       void triggerTimerJobs();
       void epgdStateChange(const char* state);
@@ -237,6 +241,28 @@ class cUpdate : public cThread, public cStatus, public cParameters
       int storeAllRecordingInfoFiles();
       int updateRecordingInfoFiles();
       int updateRecordingErrors();
+      bool commonFoldersAuto() const { return Epg2VdrConfig.useCommonRecFolder == cEpg2VdrConfig::crfAuto; }
+      const char* recordingOwner(cRecordingStorages::Share::Kind kind) const;
+      int selectRecordingKeys(std::set<std::string>& privateKeys, std::set<std::string>& commonKeys);
+      int changeRecordingOwner(const char* md5path, time_t start, const char* from, const char* to);
+      bool isListedByOther(const cRecordingStorages::Share& share, const char* path, time_t start);
+
+      // only one VDR at a time may change the common rows
+
+      class cRecordingListLock
+      {
+         public:
+
+            cRecordingListLock(cDbConnection* aConnection, bool needed);
+            ~cRecordingListLock();
+            bool isLocked() const { return locked; }
+
+         private:
+
+            cDbConnection* connection {};
+            bool needed {false};
+            bool locked {false};
+      };
 
       // data
 
