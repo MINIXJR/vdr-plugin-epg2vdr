@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: VDR 1.5.7\n"
 "Report-Msgid-Bugs-To: <vdr@jwendel.de>\n"
-"POT-Creation-Date: 2026-12-20 17:53+0100\n"
+"POT-Creation-Date: 2026-12-21 15:23+0100\n"
 "PO-Revision-Date: 2009-08-27 21:40+0200\n"
 "Last-Translator: Klaus Schmidinger <kls@cadsoft.de>\n"
 "Language-Team: <vdr@linuxtv.org>\n"
@@ -114,6 +114,9 @@ msgstr "automatisch (Netzlaufwerke)"
 
 msgid "Have Common Recordings Folder (NAS)"
 msgstr "Zentrale Aufnahmeablage (NAS)"
+
+msgid "Keep a tuner free for live TV"
+msgstr "Tuner für Live-TV freihalten"
 
 msgid "Keep recordings of a missing storage [days]"
 msgstr "Aufnahmen fehlender Ablagen behalten [Tage]"

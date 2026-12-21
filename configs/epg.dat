@@ -282,6 +282,7 @@ Table vdrs
 
    SHAREINWEB           ""  shareinweb           UInt         1 Data,
    USECOMMONRECFOLDER   ""  usecommonrecfolder   UInt         1 Data,
+   KEEPLIVETUNER        ""  keeplivetuner        UInt         1 Data,
 
    VIDEODIR             ""  videodir             Ascii      300 Data,
    VIDEOTOTAL           ""  videototal           UInt         0 Data,

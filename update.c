@@ -752,6 +752,7 @@ int cUpdate::initDb()
       vdrDb->setValue("TUNERCOUNT", devCount);
       vdrDb->setValue("SHAREINWEB", Epg2VdrConfig.shareInWeb);
       vdrDb->setValue("USECOMMONRECFOLDER", Epg2VdrConfig.useCommonRecFolder);
+      vdrDb->setValue("KEEPLIVETUNER", Epg2VdrConfig.keepLiveTuner);
 
       int osd2WebPort = getOsd2WebPort();
 
@@ -1222,10 +1223,11 @@ void cUpdate::updateVdrData()
 }
 
 //***************************************************************************
-// Update Rec Folder Option
+// Update VDR Options
+//  - the setup options other components need, stored at the vdrs table
 //***************************************************************************
 
-int cUpdate::updateRecFolderOption()
+int cUpdate::updateVdrOptions()
 {
    vdrDb->clear();
    vdrDb->setValue("UUID", Epg2VdrConfig.uuid);
@@ -1233,12 +1235,18 @@ int cUpdate::updateRecFolderOption()
    if (vdrDb->find())
    {
       vdrDb->setValue("USECOMMONRECFOLDER", Epg2VdrConfig.useCommonRecFolder);
+      vdrDb->setValue("KEEPLIVETUNER", Epg2VdrConfig.keepLiveTuner);
       vdrDb->update();
    }
 
-   updateRecFolderOptionTrigger = no;
-   recordingStateChangedTrigger = yes;
-   recordingFullReloadTrigger = !commonFoldersAuto();   // the rows are converted by the update
+   updateVdrOptionsTrigger = no;
+
+   if (recFolderOptionChanged)
+   {
+      recFolderOptionChanged = no;
+      recordingStateChangedTrigger = yes;
+      recordingFullReloadTrigger = !commonFoldersAuto();   // the rows are converted by the update
+   }
 
    return done;
 }
@@ -1304,8 +1312,17 @@ int cUpdate::triggerRecUpdate()
 
 int cUpdate::commonRecFolderOptionChanged()
 {
-   updateRecFolderOptionTrigger = yes;
-   waitCondition.Broadcast();    // wakeup thread
+   recFolderOptionChanged = yes;    // the recordings are reloaded after the write
+   updateVdrOptionsTrigger = yes;
+   waitCondition.Broadcast();       // wakeup thread
+
+   return done;
+}
+
+int cUpdate::vdrOptionChanged()
+{
+   updateVdrOptionsTrigger = yes;
+   waitCondition.Broadcast();       // wakeup thread
 
    return done;
 }
@@ -1525,8 +1542,8 @@ void cUpdate::Action()
 
       setStep("recording state");
 
-      if (dbConnected() && updateRecFolderOptionTrigger)
-         updateRecFolderOption();
+      if (dbConnected() && updateVdrOptionsTrigger)
+         updateVdrOptions();
 
       if (dbConnected() && recordingStateChangedTrigger)
       {

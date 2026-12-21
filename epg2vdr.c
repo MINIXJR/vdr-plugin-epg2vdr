@@ -308,6 +308,7 @@ void cMenuSetupEPG2VDR::Setup()
    commonRecFolders[cEpg2VdrConfig::crfAll] = trVDR("yes");
    commonRecFolders[cEpg2VdrConfig::crfAuto] = tr("automatic (network drives)");
    Add(new cMenuEditStraItem(tr("Have Common Recordings Folder (NAS)"), &data.useCommonRecFolder, 3, commonRecFolders));
+   Add(new cMenuEditBoolItem(tr("Keep a tuner free for live TV"), &data.keepLiveTuner));
    Add(new cMenuEditIntItem(tr("Keep recordings of a missing storage [days]"), &data.missingStorageDays, 0, 9999, tr("unlimited")));
    Add(new cMenuEditStrListItem(tr("SVDRP Interface"), &interfaceIndex, &interfaceList));
    if (userCount && webLoginEnabled)
@@ -357,9 +358,13 @@ eOSState cMenuSetupEPG2VDR::ProcessKey(eKeys Key)
 void cMenuSetupEPG2VDR::Store()
 {
    int useCommonRecFolderOptionChanged = no;
+   int keepLiveTunerOptionChanged = no;
 
    if (Epg2VdrConfig.useCommonRecFolder != data.useCommonRecFolder)
       useCommonRecFolderOptionChanged = yes;
+
+   if (Epg2VdrConfig.keepLiveTuner != data.keepLiveTuner)
+      keepLiveTunerOptionChanged = yes;
 
    if (data.hasDbLoginChanged(&Epg2VdrConfig))
       oUpdate->triggerDbReconnect();
@@ -384,6 +389,7 @@ void cMenuSetupEPG2VDR::Store()
    SetupStore("ShowEmptyChannels", Epg2VdrConfig.showEmptyChannels);
    SetupStore("CloseOnSwith", Epg2VdrConfig.closeOnSwith);
    SetupStore("UseCommonRecFolder", Epg2VdrConfig.useCommonRecFolder);
+   SetupStore("KeepLiveTuner", Epg2VdrConfig.keepLiveTuner);
    SetupStore("MissingStorageDays", Epg2VdrConfig.missingStorageDays);
    SetupStore("ReplaceScheduleMenu", Epg2VdrConfig.replaceScheduleMenu);
    SetupStore("ReplaceTimerMenu", Epg2VdrConfig.replaceTimerMenu);
@@ -421,6 +427,9 @@ void cMenuSetupEPG2VDR::Store()
 
    if (useCommonRecFolderOptionChanged)
       oUpdate->commonRecFolderOptionChanged();
+
+   if (keepLiveTunerOptionChanged)
+      oUpdate->vdrOptionChanged();
 }
 
 //***************************************************************************
@@ -1225,6 +1234,7 @@ bool cPluginEPG2VDR::SetupParse(const char *Name, const char *Value)
    else if (!strcasecmp(Name, "ActiveOnEpgd"))         Epg2VdrConfig.activeOnEpgd = atoi(Value);
    else if (!strcasecmp(Name, "ScheduleBoot"))         Epg2VdrConfig.scheduleBoot = atoi(Value);
    else if (!strcasecmp(Name, "UseCommonRecFolder"))   Epg2VdrConfig.useCommonRecFolder = atoi(Value);
+   else if (!strcasecmp(Name, "KeepLiveTuner"))        Epg2VdrConfig.keepLiveTuner = atoi(Value);
    else if (!strcasecmp(Name, "MissingStorageDays"))   Epg2VdrConfig.missingStorageDays = atoi(Value);
    else if (!strcasecmp(Name, "ShareInWeb"))           Epg2VdrConfig.shareInWeb = atoi(Value);
    else if (!strcasecmp(Name, "CreateTimerLocal"))     Epg2VdrConfig.createTimerLocal = atoi(Value);
