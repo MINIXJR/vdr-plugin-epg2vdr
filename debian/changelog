@@ -1,3 +1,9 @@
+vdr-plugin-epg2vdr (1.2.27+git20261221-213-cd7d9b6-1minixjr0~noble+local-1) noble; urgency=medium
+
+  * Add the option to keep a tuner free for live TV
+
+ -- VDR Builder <builder@localhost>  Mon, 21 Dec 2026 17:41:41 +0100
+
 vdr-plugin-epg2vdr (1.2.27+git20261220-210-8a63ce9-1minixjr0~noble+local-1) noble; urgency=medium
 
   * Detect common recording folders (NAS) automatically, new choice of
