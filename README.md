@@ -19,5 +19,6 @@ Die Originalbeschreibung steht in [README](README).
 | `pr/missing-recording-storage` | Aufnahmen eines nicht erreichbaren Aufnahmeordners (NAS aus) nicht als gelöscht markieren, sondern eine einstellbare Zahl von Tagen behalten | `pr/update-thread-stop` | `pr/vdr-tables` |
 | `pr/recording-errors` | Fehlerstellen der Aufnahmen aus der Index-Datei zählen und nach markad, VPS oder EPG einordnen | `pr/update-thread-stop` | `pr/recording-errors` |
 | `pr/common-recordings` | Netzlaufwerke erkennen: neue Einstellung „automatisch“ für die zentrale Aufnahmeablage, ein Eintrag je Aufnahme im NAS für alle VDRs | `pr/missing-recording-storage`, `pr/recording-errors` | `pr/common-recordings` |
+| `pr/keep-live-tuner` | neue Einstellung: einen Tuner für Live-TV frei halten, die Konfliktprüfung von epgd berücksichtigt das | `pr/common-recordings` | `pr/timer-move-proposals` |
 
 `pr/update-thread-stop` und `pr/lost-recording-trigger` liegen bei horchi als PR #11 und #10.
