@@ -77,6 +77,12 @@ Setup Menu:
       its recordings are kept at the database for this number of days before they are marked
       as deleted (only days on which VDR noticed it are counted), 0: unlimited
 
+  Keep a tuner free for live TV
+      One tuner stays free for live TV. With bonded tuners (one cable for several tuners)
+      all tuners of this cable stay free.
+      German: Ein Tuner bleibt für Live-TV frei. Bei gebündelten Tunern (ein Kabel für
+      mehrere Tuner) bleiben alle Tuner dieses Kabels frei.
+
   Blacklist not configured Channels
       Blacklist (like noepg-plug) all channels which not listst in the channelmap table
 

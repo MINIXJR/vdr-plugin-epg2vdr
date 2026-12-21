@@ -147,6 +147,7 @@ class cUpdate : public cThread, public cStatus, public cParameters
       int triggerEpgUpdate(int reload = no);
       int triggerRecUpdate();
       int commonRecFolderOptionChanged();
+      int vdrOptionChanged();
 
       // possible rows of a recording at the recordinglist (uuid -> owner), the best one first
 
@@ -194,7 +195,7 @@ class cUpdate : public cThread, public cStatus, public cParameters
       int isHandlerMaster();
       int updateChannelMap();
       void updateVdrData();
-      int updateRecFolderOption();
+      int updateVdrOptions();
       int dbConnected(int force = no)
       { return connection && connection->isConnected() && (!force || connection->check() == success); }
       int checkConnection(int& timeout);
@@ -299,7 +300,8 @@ class cUpdate : public cThread, public cStatus, public cParameters
       time_t recordingErrorsCheckAt {0};
       std::string recordingErrorsLast;         // continue behind this recording
       int storeAllRecordingInfoFilesTrigger {no};
-      int updateRecFolderOptionTrigger {no};
+      int updateVdrOptionsTrigger {no};
+      int recFolderOptionChanged {no};
       int switchTimerTrigger {no};
       cList<cRunningRecording> runningRecordings;
       cMutex runningRecMutex;

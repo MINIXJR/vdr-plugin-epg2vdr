@@ -36,6 +36,7 @@ struct cEpg2VdrConfig : public cEpgConfig
       int shareInWeb {true};            // 'am verbund teilnehmen'
       int createTimerLocal {false};
       int useCommonRecFolder {crfAll};  // NAS, see CommonRecFolder
+      int keepLiveTuner {no};           // the timer conflict check of epgd keeps a tuner free for live TV
       int missingStorageDays {30};      // keep the recordings of a missing storage at the database, 0 -> without limit
       int xchgOkBlue {false};
 
