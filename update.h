@@ -217,6 +217,7 @@ class cUpdate : public cThread, public cStatus, public cParameters
       int updateTimerTable();
       int performTimerJobs();
       int recordingChanged();
+      bool isDoneOfOtherTimer(long doneid, long timerid);
       int updateTimerDone(int timerid, int doneid, char state, const char* info = nullptr);
       int hasTimerChanged();
       int takeSwitchTimer();
@@ -314,6 +315,7 @@ class cUpdate : public cThread, public cStatus, public cParameters
       cDbStatement* selectTimerByEvent {};
       cDbStatement* selectTimerById {};
       cDbStatement* selectTimerByDoneId {};
+      cDbStatement* selectOtherTimersOfDone {};
       cDbStatement* selectMaxUpdSp {};
 
       cDbValue vdrEvtId;
@@ -324,6 +326,9 @@ class cUpdate : public cThread, public cStatus, public cParameters
       cDbValue imageSize;
       cDbValue imageSizeRec;
       cDbValue masterId;
+      cDbValue otherDoneId;
+      cDbValue otherTimerId;
+      cDbValue otherTimerCount;
 
       cDbValue* viewDescription {};
       cDbValue* viewMergeSource {};

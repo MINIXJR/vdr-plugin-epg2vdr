@@ -626,7 +626,13 @@ int cUpdate::performTimerJobs()
 
       if (deleted)
       {
-         updateTimerDone(timerid, doneid, requetedAction == taDelete ? tdsTimerDeleted : tdsTimerRejected);
+         // moved to an other VDR? Then the done entry belongs to the new timer
+
+         if (isDoneOfOtherTimer(doneid, timerid))
+            tell(1, "Keeping done entry (%d) of deleted timer (%d), it's used by an other timer", doneid, timerid);
+         else
+            updateTimerDone(timerid, doneid, requetedAction == taDelete ? tdsTimerDeleted : tdsTimerRejected);
+
          timerDb->setCharValue("ACTION", taAssumed);
          timerDb->setCharValue("STATE", tsDeleted);
          timerDb->update();
@@ -749,6 +755,28 @@ int cUpdate::takeSwitchTimer()
    selectSwitchTimerActions->freeResult();
 
    return done;
+}
+
+//***************************************************************************
+// Is Done Of Other Timer
+//  - is the done entry used by an other planned, requested or running timer,
+//    e.g. since the timer was moved to an other VDR
+//***************************************************************************
+
+bool cUpdate::isDoneOfOtherTimer(long doneid, long timerid)
+{
+   if (doneid <= 0)
+      return false;
+
+   otherDoneId.setValue(doneid);
+   otherTimerId.setValue(timerid);
+   otherTimerCount.setValue(0);
+
+   bool used = selectOtherTimersOfDone->find() && otherTimerCount.getIntValue() > 0;
+
+   selectOtherTimersOfDone->freeResult();
+
+   return used;
 }
 
 //***************************************************************************
@@ -915,7 +943,7 @@ int cUpdate::updateTimerTable()
             timerDb->update();
          }
 
-         if (doneid > 0)
+         if (doneid > 0 && !isDoneOfOtherTimer(doneid, timerDb->getIntValue("ID")))
          {
             timerDoneDb->clear();
             timerDoneDb->setValue("ID", doneid);
