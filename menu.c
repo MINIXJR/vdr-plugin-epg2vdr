@@ -5,6 +5,10 @@
  *
  */
 
+#include <vdr/interface.h>
+
+#include "conflictcheck.h"
+#include "conflictclient.h"
 #include "svdrpclient.h"
 #include "plgconfig.h"
 #include "menu.h"
@@ -616,7 +620,7 @@ int cMenuDb::lookupTimer(const cEvent* event, int& timerMatch, int& remote, char
 //    - for move destUuid or newType is set
 //***************************************************************************
 
-int cMenuDb::modifyTimer(cDbRow* timerRow, const char* destUuid, char destType)
+int cMenuDb::modifyTimer(cDbRow* timerRow, const char* destUuid, char destType, long* newId)
 {
    int timerid = timerDb->getIntValue("ID");
    int knownTimer = !timerRow->hasValue("ID", (long)na);
@@ -673,7 +677,13 @@ int cMenuDb::modifyTimer(cDbRow* timerRow, const char* destUuid, char destType)
       timerDb->setCharValue("ACTION", taCreate);
       timerDb->setValue("SOURCE", Epg2VdrConfig.uuid);
       timerDb->setCharValue("TYPE", destType);
+      timerDb->getValue("STATE")->setNull();           // the state of the old timer
+      timerDb->getValue("INFO")->setNull();
+      timerDb->getValue("TCCMAILCNT")->setNull();      // report conflicts of the new timer
       timerDb->insert();
+
+      if (newId)
+         *newId = timerDb->getLastInsertId();
 
       tell(0, "Created 'move' request for timer (%d) at vdr '%s' and type '%s'",
            timerid, timerDb->getStrValue("VDRUUID"), timerDb->getStrValue("TYPE"));
@@ -697,6 +707,9 @@ int cMenuDb::modifyTimer(cDbRow* timerRow, const char* destUuid, char destType)
       else
          timerDb->insert();
 
+      if (newId)
+         *newId = knownTimer ? timerDb->getIntValue("ID") : timerDb->getLastInsertId();
+
       tell(0, "Created '%s' request for timer (%d) at vdr '%s'",
            knownTimer ? "modify" : "create",
            timerid, timerDb->getStrValue("VDRUUID"));
@@ -706,6 +719,104 @@ int cMenuDb::modifyTimer(cDbRow* timerRow, const char* destUuid, char destType)
    triggerVdrs("TIMERJOB");  // trigger all!
 
    return success;
+}
+
+//***************************************************************************
+// Move Timer
+//    - move the timer to an other VDR, without any other change
+//    - fails if the timer was deleted, moved or started meanwhile
+//***************************************************************************
+
+int cMenuDb::moveTimer(long timerid, const char* destUuid)
+{
+   timerDb->clear();
+   timerDb->setValue("ID", timerid);
+
+   int found = selectTimerById->find();
+
+   selectTimerById->freeResult();
+
+   if (!found || isEmpty(destUuid) || timerDb->hasValue("VDRUUID", destUuid)
+       || timerDb->hasCharValue("ACTION", taDelete) || timerDb->hasCharValue("ACTION", taReject)
+       || timerDb->hasCharValue("STATE", tsRunning) || timerDb->hasCharValue("STATE", tsDeleted)
+       || timerDb->hasCharValue("STATE", tsFinished) || timerDb->hasCharValue("STATE", tsError)
+       || timerDb->hasCharValue("STATE", tsIgnore))
+   {
+      tell(0, "Timer (%ld) can't be moved to '%s', it's missing or already recording", timerid, destUuid);
+      return fail;
+   }
+
+   cDbRow timerRow("timers");
+
+   timerRow.copyValues(timerDb->getRow(), cDBS::ftPrimary | cDBS::ftData);
+
+   return modifyTimer(&timerRow, destUuid, timerDb->getStrValue("TYPE")[0]);
+}
+
+//***************************************************************************
+// Toggle Timer
+//    - activate / deactivate, the new value is at timerDb
+//***************************************************************************
+
+int cMenuDb::toggleTimer(long timerid, const char* uuid)
+{
+   timerDb->clear();
+   timerDb->setValue("ID", timerid);
+   timerDb->setValue("VDRUUID", uuid);
+
+   if (!timerDb->find())
+      return fail;
+
+   timerDb->setCharValue("ACTION", taModify);
+   timerDb->getValue("STATE")->setNull();
+   timerDb->setValue("SOURCE", Epg2VdrConfig.uuid);
+   timerDb->setValue("ACTIVE", !timerDb->getIntValue("ACTIVE"));
+   timerDb->update();
+
+   int active = timerDb->getIntValue("ACTIVE");
+
+   tell(0, "Timer (%ld) '%s' %sactivated", timerid, timerDb->getStrValue("FILE"), active ? "" : "de");
+   triggerVdrs("TIMERJOB");  // trigger all!
+
+   return success;
+}
+
+//***************************************************************************
+// Load Timer
+//***************************************************************************
+
+cEpgTimer* cMenuDb::loadTimer(long timerid)
+{
+   cEpgTimer* timer {};
+
+   timerDb->clear();
+   vdrDb->clear();
+   timerDb->setValue("ID", timerid);
+
+   if (selectTimerById->find())
+      timer = newTimerObjectFromRow(timerDb->getRow(), vdrDb->getRow());
+
+   selectTimerById->freeResult();
+
+   return timer;
+}
+
+//***************************************************************************
+// Ask For Conflict
+//    - call it after a timer is saved, without holding a lock of VDR
+//    - true if the user wants to see the conflict -> close the menu
+//***************************************************************************
+
+bool cMenuDb::askForConflict(long timerid)
+{
+   TimerConflicts conflicts;
+
+   if (cConflictClient().fetch(conflicts) != cConflictClient::crOk)
+      return false;
+
+   const TimerConflict* conflict = conflictOfTimer(conflicts, timerid, time(0));
+
+   return conflict && askConflictQuestion({ *conflict });
 }
 
 //***************************************************************************
@@ -747,7 +858,7 @@ int cMenuDb::createSwitchTimer(const cEvent* event)
 // Create Timer
 //***************************************************************************
 
-int cMenuDb::createTimer(cDbRow* timerRow, const char* destUuid, int type)
+int cMenuDb::createTimer(cDbRow* timerRow, const char* destUuid, int type, long* newId)
 {
    long int manualTimer2Done;
 
@@ -834,6 +945,9 @@ int cMenuDb::createTimer(cDbRow* timerRow, const char* destUuid, int type)
 
    timerDb->insert();
 
+   if (newId)
+      *newId = timerDb->getLastInsertId();
+
    triggerVdrs("TIMERJOB", destUuid);
 
    tell(0, "Created 'create' request for event '%ld' at vdr '%s'",
@@ -871,6 +985,41 @@ int cMenuDb::deleteTimer(long timerid)
    triggerVdrs("TIMERJOB", timerDb->getStrValue("VDRUUID"));
 
    return success;
+}
+
+//***************************************************************************
+// Confirm Delete Timer
+//    - 'ignore' if the user doesn't confirm
+//***************************************************************************
+
+int cMenuDb::confirmDeleteTimer(cEpgTimer* timer)
+{
+   int recording = no;
+
+   if (!Interface->Confirm(tr("Delete timer?")))
+      return ignore;
+
+   // get actual state from database
+
+   timerDb->clear();
+   timerDb->setValue("ID", timer->TimerId());
+   timerDb->setValue("VDRUUID", timer->VdrUuid());
+
+   if (timerDb->find() && timerDb->hasCharValue("STATE", tsRunning))
+      recording = yes;
+
+   timerDb->reset();
+
+   // check
+
+   if (recording && !Interface->Confirm(tr("Timer still recording - really delete?")))
+      return ignore;
+
+   // request timer deletion
+
+   tell(0, "Deleting timer %s", *timer->ToDescr());
+
+   return deleteTimer(timer->TimerId());
 }
 
 //***************************************************************************

@@ -1657,7 +1657,10 @@ eOSState cMenuEpgWhatsOn::Record()
 
    // create it
 
-   menuDb->createTimer(timerRow, isEmpty(timerDefaultVDRuuid) || Epg2VdrConfig.createTimerLocal ? Epg2VdrConfig.uuid : timerDefaultVDRuuid);
+   const char* destUuid = isEmpty(timerDefaultVDRuuid) || Epg2VdrConfig.createTimerLocal ? Epg2VdrConfig.uuid : timerDefaultVDRuuid;
+   long newId = na;
+
+   menuDb->createTimer(timerRow, destUuid, ttRecord, &newId);
    delete timerRow;
 
    if (HasSubMenu())
@@ -1669,6 +1672,9 @@ eOSState cMenuEpgWhatsOn::Record()
       Display();
 
    SetHelpKeys();
+
+   if (strcmp(destUuid, "any") != 0 && menuDb->askForConflict(newId))
+      return osEnd;
 
    return osContinue;
 }

@@ -18,6 +18,7 @@
 #include "menu.h"
 #include "ttools.h"
 #include "parameters.h"
+#include "conflicts.h"
 
 class cMenuEpgEditTimer;
 class cTimerData;
@@ -59,6 +60,7 @@ class cMenuDb : public cParameters
    friend class cEpgMenuSearchResult;
    friend class cMenuSetupEPG2VDR;
    friend class cMenuEpgScheduleItem;
+   friend class cMenuEpgConflicts;
 
    public:
 
@@ -75,9 +77,14 @@ class cMenuDb : public cParameters
       // timer db
 
       int createSwitchTimer(const cEvent* event);
-      int createTimer(cDbRow* timerRow, const char* destUuid, int type = ttRecord);
-      int modifyTimer(cDbRow* timerRow, const char* destUuid, char destType);
+      int createTimer(cDbRow* timerRow, const char* destUuid, int type = ttRecord, long* newId = nullptr);
+      int modifyTimer(cDbRow* timerRow, const char* destUuid, char destType, long* newId = nullptr);
+      int moveTimer(long timerid, const char* destUuid);
+      int toggleTimer(long timerid, const char* uuid);
       int deleteTimer(long timerid);
+      int confirmDeleteTimer(cEpgTimer* timer);
+      cEpgTimer* loadTimer(long timerid);
+      bool askForConflict(long timerid);
 
       //
 
@@ -167,13 +174,14 @@ class cMenuEpgEditTimer : public cOsdMenu
 {
    public:
 
-      cMenuEpgEditTimer(cMenuDb* db, cEpgTimer* Timer, bool New = no);
+      cMenuEpgEditTimer(cMenuDb* db, cEpgTimer* Timer, bool New = no, bool AskForConflict = yes);
       virtual ~cMenuEpgEditTimer();
 
       virtual eOSState ProcessKey(eKeys Key);
 
    protected:
 
+      eOSState save();
       eOSState SetFolder();
       void SetFirstDayItem();
       void SetHelpKeys();
@@ -319,6 +327,7 @@ class cMenuEpgEditTimer : public cOsdMenu
    protected:
 
       cMenuDb* menuDb {};
+      bool askForConflict {yes};        // ask to show the conflict of the saved timer
       cTimerData data;
       int channelNr {0};
       cMenuEditStrItem* file {};
@@ -400,6 +409,43 @@ class cMenuEpgTimers : public cOsdMenu
       cMenuDb* menuDb {};
       int helpKeys {-1};
       int timersMaxUpdsp {0};
+};
+
+//***************************************************************************
+// Class cMenuEpgConflicts
+//   - the timer conflicts of all VDRs, as calculated by epghttpd
+//***************************************************************************
+
+class cMenuEpgConflicts : public cOsdMenu
+{
+   public:
+
+      cMenuEpgConflicts();
+      virtual ~cMenuEpgConflicts();
+
+      virtual eOSState ProcessKey(eKeys Key);
+
+   private:
+
+      class cConflictItem;
+      class cMoveMenu;
+
+      void refresh();
+      void addText(const char* text);
+      void setHelpKeys();
+      cConflictItem* currentItem();
+      eOSState move();
+      eOSState switchOff();
+      eOSState remove();
+      eOSState edit();
+      eOSState info();
+      eOSState repeats();
+      eOSState changed();
+      eOSState notFound();
+
+      cMenuDb* menuDb {};
+      TimerConflicts conflicts;
+      int helpKeys {-1};
 };
 
 //***************************************************************************

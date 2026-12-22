@@ -18,6 +18,7 @@
 
 class cUpdate;
 class cEpg2VdrEpgHandler;
+class cConflictCheck;
 extern cUpdate* oUpdate;
 
 //***************************************************************************
@@ -70,6 +71,7 @@ class cPluginEPG2VDR : public cPlugin
    private:
 
       int pluginInitialized {false};
+      cConflictCheck* conflictCheck {};
       cDbConnection* connection {};
       cDbTable* timerDb {};
       cDbTable* vdrDb {};
