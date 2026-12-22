@@ -1,3 +1,10 @@
+vdr-plugin-epg2vdr (1.2.29+git20261222-229-3076c32-1minixjr0~noble+local-1) noble; urgency=medium
+
+  * Merge upstream 1.2.29: central channel list, DB-API 9; keep the
+    wakeup hours of a moved timer
+
+ -- VDR Builder <builder@localhost>  Tue, 22 Dec 2026 16:20:28 +0100
+
 vdr-plugin-epg2vdr (1.2.27+git20261222-221-11a8d67-1minixjr0~noble+local-1) noble; urgency=medium
 
   * Show and solve timer conflicts at the OSD, keep the done entry of a
