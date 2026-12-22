@@ -16,7 +16,6 @@
 #include "plgconfig.h"
 
 static const int messageSeconds {7};
-static const int maxMessageAgeMs {5 * 60 * 1000};
 
 static bool showConflictsPending {false};
 
@@ -64,6 +63,8 @@ void cConflictCheck::Action()
 
    while (Running())
    {
+      bool regular {true};
+
       {
          cMutexLock lock(&mutex);
 
@@ -80,18 +81,19 @@ void cConflictCheck::Action()
          if (!triggered && cTimeMs::Now() - lastCheckAt < (uint64_t)Epg2VdrConfig.conflictCheckInterval * 60 * 1000)
             continue;
 
+         regular = !triggered;
          triggered = false;
       }
 
       if (!Running())
          break;
 
-      check();
+      check(regular);
       lastCheckAt = cTimeMs::Now();
    }
 }
 
-void cConflictCheck::check()
+void cConflictCheck::check(bool regular)
 {
    TimerConflicts conflicts;
    cConflictClient::Result result = cConflictClient().fetch(conflicts, [this]() { return !Running(); });
@@ -113,13 +115,21 @@ void cConflictCheck::check()
    if (reachable)
       tell(2, "Timer conflict check done, %d upcoming conflicts", (int)conflicts.size());
 
-   // replaces a message which wasn't shown yet
+   if (!reachable && !regular)
+      return;                               // only the regular checks count for the message
 
    cMutexLock lock(&mutex);
 
-   message = state.result(reachable, !conflicts.empty());
+   cConflictCheckState::Report report = state.result(reachable, !conflicts.empty());
+
+   // replaces a message which wasn't shown yet, but the one about epghttpd comes only once
+
+   if (!reachable && report == cConflictCheckState::crNone && message == cConflictCheckState::crUnreachable)
+      return;
+
+   message = report;
    messageConflicts = conflicts;
-   messageAt = cTimeMs::Now();
+   messageDelayed = false;
 }
 
 //***************************************************************************
@@ -134,17 +144,23 @@ void cConflictCheck::processMessage()
    {
       cMutexLock lock(&mutex);
 
-      if (message == cConflictCheckState::crNone || cOsd::IsOpen())
+      if (message == cConflictCheckState::crNone)
          return;
+
+      if (Skins.IsOpen() || cOsd::IsOpen())
+      {
+         messageDelayed = true;
+         return;
+      }
 
       report = message;
       message = cConflictCheckState::crNone;
 
       if (report == cConflictCheckState::crConflicts)
       {
-         // to old (the OSD was open for a while)? The conflicts may be solved meanwhile
+         // the OSD was open? The conflicts may be solved meanwhile, check again
 
-         if (cTimeMs::Now() - messageAt > (uint64_t)maxMessageAgeMs)
+         if (messageDelayed)
          {
             triggered = true;
             waitCondition.Broadcast();
@@ -157,7 +173,7 @@ void cConflictCheck::processMessage()
 
    if (report == cConflictCheckState::crUnreachable)
    {
-      Skins.QueueMessage(mtWarning, tr("Timer conflicts can't be checked: epghttpd not reachable"));
+      Skins.QueueMessage(mtWarning, tr("Timer conflicts can't be checked: epghttpd not reachable"), messageSeconds);
       return;
    }
 

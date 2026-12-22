@@ -36,7 +36,7 @@ class cConflictCheck : public cThread
 
    private:
 
-      void check();
+      void check(bool regular);
 
       cMutex mutex;
       cCondVar waitCondition;
@@ -46,7 +46,7 @@ class cConflictCheck : public cThread
 
       cConflictCheckState::Report message {cConflictCheckState::crNone};      // to be shown, protected by mutex
       TimerConflicts messageConflicts;
-      uint64_t messageAt {0};
+      bool messageDelayed {false};      // the OSD was open
 };
 
 //***************************************************************************

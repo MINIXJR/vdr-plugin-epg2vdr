@@ -79,6 +79,7 @@ class cMenuDb : public cParameters
       int createSwitchTimer(const cEvent* event);
       int createTimer(cDbRow* timerRow, const char* destUuid, int type = ttRecord, long* newId = nullptr);
       int modifyTimer(cDbRow* timerRow, const char* destUuid, char destType, long* newId = nullptr);
+      bool isTimerGone();
       int moveTimer(long timerid, const char* destUuid);
       int toggleTimer(long timerid, const char* uuid);
       int deleteTimer(long timerid);

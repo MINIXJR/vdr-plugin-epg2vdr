@@ -722,6 +722,18 @@ int cMenuDb::modifyTimer(cDbRow* timerRow, const char* destUuid, char destType, 
 }
 
 //***************************************************************************
+// Is Timer Gone
+//    - was the actual timer of timerDb deleted, moved or finished meanwhile?
+//***************************************************************************
+
+bool cMenuDb::isTimerGone()
+{
+   return timerDb->hasCharValue("ACTION", taDelete) || timerDb->hasCharValue("ACTION", taReject)
+      || timerDb->hasCharValue("STATE", tsDeleted) || timerDb->hasCharValue("STATE", tsFinished)
+      || timerDb->hasCharValue("STATE", tsError) || timerDb->hasCharValue("STATE", tsIgnore);
+}
+
+//***************************************************************************
 // Move Timer
 //    - move the timer to an other VDR, without any other change
 //    - fails if the timer was deleted, moved or started meanwhile
@@ -737,10 +749,7 @@ int cMenuDb::moveTimer(long timerid, const char* destUuid)
    selectTimerById->freeResult();
 
    if (!found || isEmpty(destUuid) || timerDb->hasValue("VDRUUID", destUuid)
-       || timerDb->hasCharValue("ACTION", taDelete) || timerDb->hasCharValue("ACTION", taReject)
-       || timerDb->hasCharValue("STATE", tsRunning) || timerDb->hasCharValue("STATE", tsDeleted)
-       || timerDb->hasCharValue("STATE", tsFinished) || timerDb->hasCharValue("STATE", tsError)
-       || timerDb->hasCharValue("STATE", tsIgnore))
+       || isTimerGone() || timerDb->hasCharValue("STATE", tsRunning))
    {
       tell(0, "Timer (%ld) can't be moved to '%s', it's missing or already recording", timerid, destUuid);
       return fail;
@@ -783,6 +792,7 @@ int cMenuDb::toggleTimer(long timerid, const char* uuid)
 
 //***************************************************************************
 // Load Timer
+//    - null if the timer was deleted, moved or finished meanwhile
 //***************************************************************************
 
 cEpgTimer* cMenuDb::loadTimer(long timerid)
@@ -793,7 +803,7 @@ cEpgTimer* cMenuDb::loadTimer(long timerid)
    vdrDb->clear();
    timerDb->setValue("ID", timerid);
 
-   if (selectTimerById->find())
+   if (selectTimerById->find() && !isTimerGone())
       timer = newTimerObjectFromRow(timerDb->getRow(), vdrDb->getRow());
 
    selectTimerById->freeResult();
