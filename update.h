@@ -7,10 +7,13 @@
 
 #pragma once
 
+#include <set>
 #include <mysql.h>
 #include <atomic>
 #include <queue>
 #include <set>
+#include <string>
+#include <vector>
 
 #include <vdr/status.h>
 
@@ -155,6 +158,8 @@ class cUpdate : public cThread, public cStatus, public cParameters
       std::vector<cRecordingStorages::Share::Other> recordingRefs(const std::string& path) const;
       int triggerStoreInfoFiles();
       void triggerTimerJobs();
+      int triggerChannelsInit(int force = no);
+      int triggerChannelsCheck();
       void epgdStateChange(const char* state);
       void processRecordingStops();     // called by VDRs main thread (MainThreadHook)
       void takeSetup()             { deviceInfo.takeSetup(); }   // "
@@ -187,6 +192,26 @@ class cUpdate : public cThread, public cStatus, public cParameters
          bool on;
       };
 
+      // bitmask of vdrs.channelsync
+
+      enum ChannelSync
+      {
+         csUpdate = 0x01,    // add missing and update existing channels
+         csSort   = 0x02,
+         csDelete = 0x04,    // delete channels which are not in the list
+         csForce  = 0x08     // delete once without limit, reset by checkChannelList()
+      };
+
+      struct ChannelListEntry
+      {
+         char type;          // 'G' group, 'C' channel
+         std::string id;
+         std::string name;
+         int number;         // start number of the group
+         std::string data;   // line of the channels.conf
+         time_t updsp;
+      };
+
       // functions
 
       int initDb();
@@ -198,6 +223,16 @@ class cUpdate : public cThread, public cStatus, public cParameters
       int updateChannelMap();
       int updateDeviceInfo();
       int updateConflictAccess();
+      int storeChannelList(int force);
+      int checkChannelList();
+      int applyChannelList(const std::vector<ChannelListEntry>& list, int sync, const std::set<std::string>& timerChannels, std::string& state);
+#if defined (APIVERSNUM) && (APIVERSNUM >= 20301)
+      int syncChannels(cChannels* channels, const cTimers* timers, const std::vector<ChannelListEntry>& list, int sync,
+                       const std::set<std::string>& timerChannels, std::string& state);
+      bool isChannelInUse(const cChannels* channels, const cTimers* timers, const cChannel* channel);
+      bool updateChannel(cChannel* channel, const cChannel* by, const std::string& data);
+      int backupChannels(cChannels* channels);
+#endif
       void updateVdrData();
       int updateVdrOptions();
       int dbConnected(int force = no)
@@ -288,6 +323,7 @@ class cUpdate : public cThread, public cStatus, public cParameters
       cCondVar waitCondition;
       cMutex mutex;
       int fullreload {no};
+      std::vector<std::string> addedChannels;   // added by the channellist, EPG not loaded yet
       char imageExtension[3+TB] {};
 
       cMutex timerMutex;
@@ -311,6 +347,10 @@ class cUpdate : public cThread, public cStatus, public cParameters
       int updateVdrOptionsTrigger {no};
       int recFolderOptionChanged {no};
       int switchTimerTrigger {no};
+      int channelsInitTrigger {no};
+      int channelsInitForce {no};
+      int channelsCheckTrigger {yes};
+      time_t channelsCheckAt {0};
       cList<cRunningRecording> runningRecordings;
       cMutex runningRecMutex;
 
@@ -328,6 +368,7 @@ class cUpdate : public cThread, public cStatus, public cParameters
       cDbTable* imageRefDb {};
       cDbTable* episodeDb {};
       cDbTable* mapDb {};
+      cDbTable* channelListDb {};
       cDbTable* timerDb {};
       cDbTable* timerDoneDb {};
       cDbTable* vdrDb {};
@@ -346,6 +387,8 @@ class cUpdate : public cThread, public cStatus, public cParameters
       cDbStatement* markUnknownChannel {};
       cDbStatement* selectChannelsOfMap {};
       cDbStatement* updateChannelOfMap {};
+      cDbStatement* selectChannelList {};
+      cDbStatement* selectTimerChannels {};
       cDbStatement* selectComponentsOf {};
       cDbStatement* deleteTimer {};
       cDbStatement* selectMyTimer {};

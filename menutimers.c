@@ -366,6 +366,10 @@ int cMenuEpgTimers::refresh()
 {
    int current = Current();
 
+#ifdef WITH_PIN
+   lastPinValid = cOsd::pinValid;
+#endif
+
    menuDb->timerDb->clear();
    menuDb->vdrDb->clear();
 
@@ -381,6 +385,11 @@ int cMenuEpgTimers::refresh()
 
    for (int f = menuDb->selectTimers->find(); f && menuDb->dbConnected(); f = menuDb->selectTimers->fetch())
    {
+#ifdef WITH_PIN
+      if (!lastPinValid && menuDb->timerDb->getIntValue("CHILDLOCK"))
+         continue;
+#endif
+
       cEpgTimer* t = newTimerObjectFromRow(menuDb->timerDb->getRow(), menuDb->vdrDb->getRow());
 
       if (t)
@@ -390,7 +399,7 @@ int cMenuEpgTimers::refresh()
    menuDb->selectTimers->freeResult();
 
    Sort();
-   SetCurrent(current >= 0 ? Get(current) : First());
+   SetCurrent(current >= 0 && current < Count() ? Get(current) : First());
    SetHelpKeys();
    Display();
 
@@ -444,7 +453,7 @@ eOSState cMenuEpgTimers::toggleState()
 
 eOSState cMenuEpgTimers::edit()
 {
-   if (HasSubMenu() || Count() == 0)
+   if (HasSubMenu() || !currentTimer())
       return osContinue;
 
    tell(0, "Editing timer %s", *currentTimer()->ToDescr());
@@ -462,6 +471,9 @@ eOSState cMenuEpgTimers::create()
 
 eOSState cMenuEpgTimers::remove()
 {
+   if (HasSubMenu())
+      return osContinue;
+
    cEpgTimer* timer = currentTimer();
 
    if (!timer || menuDb->confirmDeleteTimer(timer) == ignore)
@@ -494,7 +506,17 @@ eOSState cMenuEpgTimers::info()
 
 eOSState cMenuEpgTimers::ProcessKey(eKeys Key)
 {
+#ifdef WITH_PIN
+   if (!HasSubMenu() && lastPinValid != cOsd::pinValid)
+      refresh();
+#endif
+
    eOSState state = cOsdMenu::ProcessKey(Key);
+
+#ifdef WITH_PIN
+   if (!HasSubMenu() && lastPinValid != cOsd::pinValid && state != osBack && state != osEnd)
+      refresh();
+#endif
 
    if (state == osUnknown)
    {
@@ -512,7 +534,7 @@ eOSState cMenuEpgTimers::ProcessKey(eKeys Key)
          {
             cEpgTimer* timer = currentTimer();
 
-            if (timer->Event())
+            if (timer && timer->Event())
                return AddSubMenu(new cMenuEpgWhatsOn(timer->Event()));
 
             break;
@@ -522,11 +544,12 @@ eOSState cMenuEpgTimers::ProcessKey(eKeys Key)
       }
    }
 
+   if (!HasSubMenu())
+      SetHelpKeys();
+
    if (!HasSubMenu() && Key != kNone && Key != kUp && Key != kDown)
    {
       int updSp = na;
-
-      SetHelpKeys();
 
       if (state != osUser1)
       {

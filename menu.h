@@ -410,6 +410,9 @@ class cMenuEpgTimers : public cOsdMenu
       cMenuDb* menuDb {};
       int helpKeys {-1};
       int timersMaxUpdsp {0};
+#ifdef WITH_PIN
+      bool lastPinValid {false};
+#endif
 };
 
 //***************************************************************************
