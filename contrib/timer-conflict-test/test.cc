@@ -5,12 +5,16 @@
  *
  */
 
+#include <stdarg.h>
+
+#include <chrono>
 #include <cstdio>
 #include <fstream>
 #include <iterator>
 #include <string>
 
 #include "conflicts.h"
+#include "conflictclient.h"
 
 static int passed {0};
 static int failed {0};
@@ -22,6 +26,19 @@ static void check(const char* name, bool ok)
 }
 
 static std::string sample;
+static std::string logged;              // all messages
+
+void tell(int, const char* format, ...)
+{
+   char buf[1000];
+   va_list ap;
+
+   va_start(ap, format);
+   vsnprintf(buf, sizeof(buf), format, ap);
+   va_end(ap);
+
+   logged += std::string(buf) + "\n";
+}
 
 static bool rejects(const std::string& json)
 {
@@ -174,6 +191,67 @@ static void testState()
    check("failures not in a row", t.result(false, false) == S::crNone && t.result(false, false) == S::crNone);
 }
 
+// fetch, returns the duration in ms
+
+static int fetchMs(const std::string& url, const char* token, cConflictClient::Result& result, TimerConflicts& c, int abortAfterMs = 0)
+{
+   auto start = std::chrono::steady_clock::now();
+   auto ms = [&start]() { return (int)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count(); };
+
+   cConflictClient::setAccess(url.c_str(), token);
+   c.assign(1, TimerConflict());
+
+   if (abortAfterMs)
+      result = cConflictClient().fetch(c, [&]() { return ms() > abortAfterMs; });
+   else
+      result = cConflictClient().fetch(c);
+
+   return ms();
+}
+
+static void testClient(const std::string& server)
+{
+   typedef cConflictClient C;
+   C::Result r;
+   TimerConflicts c(1);
+
+   check("no address yet", C().fetch(c) == C::crNotSupported && c.empty());
+   fetchMs("", "x", r, c);
+   check("empty address", r == C::crNotSupported && c.empty());
+   C::setAccess(nullptr, nullptr);
+   check("address removed", C().fetch(c) == C::crNotSupported);
+
+   fetchMs(server + "/ok", "right-token", r, c);
+   check("conflicts fetched", r == C::crOk && c.size() == 3);
+   fetchMs(server + "/ok/", "right-token", r, c);
+   check("address with trailing slash", r == C::crOk && c.size() == 3);
+   fetchMs(server + "/ok", "secret-wrong", r, c);
+   check("wrong token", r == C::crNotReachable && c.empty());
+   fetchMs(server + "/ok", "", r, c);
+   check("without token", r == C::crNotReachable && c.empty());
+
+   for (const char* mode : { "/err", "/html", "/redirect", "/big" })
+   {
+      fetchMs(server + mode, "right-token", r, c);
+      check(mode, r == C::crNotReachable && c.empty());
+   }
+
+   fetchMs("http://127.0.0.1:1", "right-token", r, c);
+   check("nobody listens", r == C::crNotReachable && c.empty());
+
+   int ms = fetchMs(server + "/hang", "right-token", r, c);
+   check("no answer, 3 seconds", r == C::crNotReachable && ms > 2500 && ms < 3500);
+   ms = fetchMs(server + "/slow", "right-token", r, c);
+   check("slow answer, 3 seconds", r == C::crNotReachable && ms > 2500 && ms < 3500);
+   ms = fetchMs("http://10.255.255.1:9999", "right-token", r, c);
+   check("no connection, 1 second", r == C::crNotReachable && ms < 1500);
+   ms = fetchMs(server + "/hang", "right-token", r, c, 500);
+   check("aborted", r == C::crNotReachable && ms < 2000);
+
+   check("failures logged", logged.find("127.0.0.1:1") != std::string::npos);
+   check("token never logged", logged.find("right-token") == std::string::npos && logged.find("secret-wrong") == std::string::npos);
+}
+
 int main(int argc, char** argv)
 {
    std::ifstream in(argc > 1 ? argv[1] : "conflicts.json");
@@ -184,6 +262,9 @@ int main(int argc, char** argv)
    testRemoveContained();
    testUpcoming();
    testState();
+
+   if (argc > 2)
+      testClient(argv[2]);
 
    printf("%d passed, %d failed\n", passed, failed);
 

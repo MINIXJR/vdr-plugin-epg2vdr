@@ -63,7 +63,7 @@ APIVERSION = $(call PKGCFG,apiversion)
 OBJS = $(PLUGIN).o \
        service.o update.o plgconfig.o parameters.o \
        timer.o recording.o recinfofile.o storages.o recerrors.o \
-       status.o ttools.o svdrpclient.o conflicts.o \
+       status.o ttools.o svdrpclient.o conflicts.o conflictclient.o \
        menu.o menusched.o menutimers.o menudone.o menusearchtimer.o
 
 LIBS += $(HLIB)
@@ -76,6 +76,7 @@ ifdef USEPYTHON
   LIBS += $(PYTHON_LIBS)
 endif
 LIBS += $(shell pkg-config --libs jansson)
+LIBS += $(shell pkg-config --libs libcurl)
 
 EPG2VDR_DATA_DIR = "/var/cache/vdr"
 

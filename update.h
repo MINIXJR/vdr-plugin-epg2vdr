@@ -194,6 +194,7 @@ class cUpdate : public cThread, public cStatus, public cParameters
       void processEvents();
       int isHandlerMaster();
       int updateChannelMap();
+      int updateConflictAccess();
       void updateVdrData();
       int updateVdrOptions();
       int dbConnected(int force = no)
@@ -274,6 +275,7 @@ class cUpdate : public cThread, public cStatus, public cParameters
       time_t lastUpdateAt {0};
       time_t lastEventsUpdateAt {0};
       time_t lastRecordingDeleteAt {0};
+      bool conflictAccessMissing {false};
       int lastRecordingCount {0};
       cRecordingStorages recordingStorages;
       std::set<std::string> keptFolders;      // of recordings only known by the database (storage missing, ...)
