@@ -5,6 +5,8 @@
  *
  */
 
+#include <curl/curl.h>
+
 #include <vdr/menu.h>
 #include <vdr/tools.h>
 
@@ -13,6 +15,7 @@
 #include "update.h"
 #include "menu.h"
 #include "handler.h"
+#include "conflictcheck.h"
 
 #if !defined (APIVERSNUM) || (APIVERSNUM < 20200)
 #  error VDR API versions < 2.2.0 are not supported !
@@ -80,6 +83,7 @@ enum EpgMenuState
    emsTimer = os_User,
    emsSearchtimer,
    emsDones,
+   emsConflicts,
    emsProgram,
    emsDoubleRecordings,
    emsUpdate,
@@ -100,6 +104,7 @@ cEpgPluginMenu::cEpgPluginMenu(const char* title, cPluginEPG2VDR* aPlugin)
       cOsdMenu::Add(new cOsdItem(hk(tr("Timer")), (eOSState)emsTimer));
       cOsdMenu::Add(new cOsdItem(hk(tr("Search Timer")), (eOSState)emsSearchtimer));
       cOsdMenu::Add(new cOsdItem(hk(tr("Timer Journal")), (eOSState)emsDones));
+      cOsdMenu::Add(new cOsdItem(hk(tr("Timer conflicts")), (eOSState)emsConflicts));
    }
 
    cOsdMenu::Add(new cOsdItem(hk(tr("Program")), (eOSState)emsProgram));
@@ -133,6 +138,12 @@ eOSState cEpgPluginMenu::ProcessKey(eKeys key)
       case emsDones:
       {
          state = AddSubMenu(new cEpgMenuDones());
+         break;
+      }
+
+      case emsConflicts:
+      {
+         state = AddSubMenu(new cMenuEpgConflicts());
          break;
       }
 
@@ -309,6 +320,8 @@ void cMenuSetupEPG2VDR::Setup()
    commonRecFolders[cEpg2VdrConfig::crfAuto] = tr("automatic (network drives)");
    Add(new cMenuEditStraItem(tr("Have Common Recordings Folder (NAS)"), &data.useCommonRecFolder, 3, commonRecFolders));
    Add(new cMenuEditBoolItem(tr("Keep a tuner free for live TV"), &data.keepLiveTuner));
+   Add(new cMenuEditIntItem(tr("Check timer conflicts every [min]"), &data.conflictCheckInterval, 0, 1440, trVDR("off")));
+   Add(new cMenuEditBoolItem(tr("Don't report timer conflicts while replaying"), &data.conflictNotWhileReplaying));
    Add(new cMenuEditIntItem(tr("Keep recordings of a missing storage [days]"), &data.missingStorageDays, 0, 9999, tr("unlimited")));
    Add(new cMenuEditStrListItem(tr("SVDRP Interface"), &interfaceIndex, &interfaceList));
    if (userCount && webLoginEnabled)
@@ -390,6 +403,8 @@ void cMenuSetupEPG2VDR::Store()
    SetupStore("CloseOnSwith", Epg2VdrConfig.closeOnSwith);
    SetupStore("UseCommonRecFolder", Epg2VdrConfig.useCommonRecFolder);
    SetupStore("KeepLiveTuner", Epg2VdrConfig.keepLiveTuner);
+   SetupStore("ConflictCheckInterval", Epg2VdrConfig.conflictCheckInterval);
+   SetupStore("ConflictNotWhileReplaying", Epg2VdrConfig.conflictNotWhileReplaying);
    SetupStore("MissingStorageDays", Epg2VdrConfig.missingStorageDays);
    SetupStore("ReplaceScheduleMenu", Epg2VdrConfig.replaceScheduleMenu);
    SetupStore("ReplaceTimerMenu", Epg2VdrConfig.replaceTimerMenu);
@@ -443,6 +458,7 @@ cPluginEPG2VDR::cPluginEPG2VDR()
 cPluginEPG2VDR::~cPluginEPG2VDR()
 {
    exitDb();
+   delete conflictCheck;
    delete oUpdate;
 }
 
@@ -1145,12 +1161,15 @@ bool cPluginEPG2VDR::Start()
 
    req.action = mieaInit;
    Service(MYSQL_INIT_EXIT, &req);
+   curl_global_init(CURL_GLOBAL_DEFAULT);       // counted by curl, other plugins use it too
 
    oUpdate = new cUpdate(this);
 
    if (oUpdate->init() == success)
    {
       oUpdate->Start();                 // start plugin thread
+      conflictCheck = new cConflictCheck;
+      conflictCheck->Start();
       pluginInitialized = yes;
    }
    else
@@ -1186,6 +1205,9 @@ void cPluginEPG2VDR::MainThreadHook()
 {
    cMenuEpgMatchRecordings::checkReturnPending();
 
+   if (conflictCheck)
+      conflictCheck->processMessage();
+
    if (oUpdate)
    {
       oUpdate->processRecordingStops();
@@ -1209,6 +1231,9 @@ time_t cPluginEPG2VDR::WakeupTime()
 
 cOsdObject* cPluginEPG2VDR::MainMenuAction()
 {
+   if (takeShowConflicts())             // called by the message of a timer conflict
+      return new cMenuEpgConflicts();
+
    return new cEpgPluginMenu(MAINMENUENTRY, this);
 }
 
@@ -1235,6 +1260,8 @@ bool cPluginEPG2VDR::SetupParse(const char *Name, const char *Value)
    else if (!strcasecmp(Name, "ScheduleBoot"))         Epg2VdrConfig.scheduleBoot = atoi(Value);
    else if (!strcasecmp(Name, "UseCommonRecFolder"))   Epg2VdrConfig.useCommonRecFolder = atoi(Value);
    else if (!strcasecmp(Name, "KeepLiveTuner"))        Epg2VdrConfig.keepLiveTuner = atoi(Value);
+   else if (!strcasecmp(Name, "ConflictCheckInterval"))     Epg2VdrConfig.conflictCheckInterval = atoi(Value);
+   else if (!strcasecmp(Name, "ConflictNotWhileReplaying")) Epg2VdrConfig.conflictNotWhileReplaying = atoi(Value);
    else if (!strcasecmp(Name, "MissingStorageDays"))   Epg2VdrConfig.missingStorageDays = atoi(Value);
    else if (!strcasecmp(Name, "ShareInWeb"))           Epg2VdrConfig.shareInWeb = atoi(Value);
    else if (!strcasecmp(Name, "CreateTimerLocal"))     Epg2VdrConfig.createTimerLocal = atoi(Value);
@@ -1257,7 +1284,15 @@ bool cPluginEPG2VDR::SetupParse(const char *Name, const char *Value)
 
 void cPluginEPG2VDR::Stop()
 {
+   if (conflictCheck)
+      conflictCheck->requestStop();     // both threads end at the same time
+
    oUpdate->Stop();
+
+   if (conflictCheck)
+      conflictCheck->Stop();
+
+   curl_global_cleanup();
 
    // close the (persistent) connection of the db services before the db library exit
 

@@ -14,6 +14,7 @@
 #include <vdr/shutdown.h>
 #include <vdr/tools.h>
 
+#include "conflictclient.h"
 #include "lib/vdrlocks.h"
 #include "lib/xml.h"
 #include "epg2vdr.h"
@@ -1230,6 +1231,33 @@ int cUpdate::updateDeviceInfo()
 // }
 
 // ***************************************************************************
+// Update Conflict Access
+//  - address and token of epghttpd for the timer conflicts, epghttpd may
+//    change them at each start
+// ***************************************************************************
+
+int cUpdate::updateConflictAccess()
+{
+   char url[500+TB] {};
+   char token[500+TB] {};
+
+   getParameter("epgd", "webifUrl", url);
+   getParameter("epgd", "vdrToken", token);
+
+   if (!dbConnected())
+      return fail;                  // keep the last ones
+
+   cConflictClient::setAccess(url, token);
+
+   if (isEmpty(url) && !conflictAccessMissing)
+      tell(0, "Info: Timer conflicts not available, epghttpd is too old");
+
+   conflictAccessMissing = isEmpty(url);
+
+   return done;
+}
+
+// ***************************************************************************
 // Update VDR Data
 // ***************************************************************************
 
@@ -1559,6 +1587,8 @@ void cUpdate::Action()
 
       if (checkConnection(reconnectTimeout) != success)
          continue;
+
+      updateConflictAccess();
 
       // switch timer
 

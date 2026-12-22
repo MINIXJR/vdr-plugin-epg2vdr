@@ -42,6 +42,12 @@ cParameters::Parameter cParameters::parameters[] =
 #endif
 
    // --------------------------------------------
+   // access to the timer conflicts, set by epghttpd
+
+   { "epgd",     "webifUrl",                 ptAscii,   NULL,                       "^.{0,150}$",           yes,   no  },
+   { "epgd",     "vdrToken",                 ptAscii,   NULL,                       "^.{0,150}$",           yes,   no  },
+
+   // --------------------------------------------
    // epg2vdr / scraper2vdr
 
    { "uuid",     "lastEventsUpdateAt",       ptNum,     NULL,                       "^[0-9]{1,20}$",        yes,   yes },

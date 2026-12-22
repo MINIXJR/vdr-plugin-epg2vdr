@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: VDR 1.5.7\n"
 "Report-Msgid-Bugs-To: <vdr@jwendel.de>\n"
-"POT-Creation-Date: 2026-12-21 15:23+0100\n"
+"POT-Creation-Date: 2026-12-22 12:48+0100\n"
 "PO-Revision-Date: 2009-08-27 21:40+0200\n"
 "Last-Translator: Klaus Schmidinger <kls@cadsoft.de>\n"
 "Language-Team: <vdr@linuxtv.org>\n"
@@ -15,6 +15,21 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
+
+msgid "Timer conflicts can't be checked: epghttpd not reachable"
+msgstr "Timerkonflikte können nicht geprüft werden: epghttpd nicht erreichbar"
+
+#, c-format
+msgid "No tuner free for live TV at %s! Show it?"
+msgstr "Kein Tuner für Live-TV frei am %s! Anzeigen?"
+
+#, c-format
+msgid "Timer conflict at %s! Show it?"
+msgstr "Timerkonflikt am %s! Anzeigen?"
+
+#, c-format
+msgid "%d timer conflicts! First at %s. Show them?"
+msgstr "%d Timerkonflikte! Erster am %s. Anzeigen?"
 
 msgid "Timer"
 msgstr ""
@@ -24,6 +39,9 @@ msgstr "Suchtimer"
 
 msgid "Timer Journal"
 msgstr "Timerhistorie"
+
+msgid "Timer conflicts"
+msgstr "Timerkonflikte"
 
 msgid "Program"
 msgstr "Programm"
@@ -118,6 +136,12 @@ msgstr "Zentrale Aufnahmeablage (NAS)"
 msgid "Keep a tuner free for live TV"
 msgstr "Tuner für Live-TV freihalten"
 
+msgid "Check timer conflicts every [min]"
+msgstr "Timerkonflikte prüfen alle (min)"
+
+msgid "Don't report timer conflicts while replaying"
+msgstr "Timerkonflikte nicht während der Wiedergabe melden"
+
 msgid "Keep recordings of a missing storage [days]"
 msgstr "Aufnahmen fehlender Ablagen behalten [Tage]"
 
@@ -156,6 +180,72 @@ msgstr "EPG2VDR wartet auf EPGD"
 
 msgid "Timer not found, maybe deleted from other user"
 msgstr "Timer nicht gefunden, evtl. von anderem Benutzer gelöscht"
+
+msgid "Delete timer?"
+msgstr "Timer löschen"
+
+msgid "Timer still recording - really delete?"
+msgstr "Timer zeichnet auf, dennoch löschen?"
+
+msgid "VDR reports no devices"
+msgstr "VDR meldet keine Geräte"
+
+msgid "Channel not receivable"
+msgstr "Sender nicht empfangbar"
+
+msgid "No tuner free for live TV"
+msgstr "Kein Tuner für Live-TV frei"
+
+msgid "Can't be woken up"
+msgstr "Kann nicht geweckt werden"
+
+msgid "Already recording"
+msgstr "Aufnahme läuft bereits"
+
+#, c-format
+msgid "Conflict with %s"
+msgstr "Konflikt mit %s"
+
+msgid "Move timer to"
+msgstr "Timer verschieben nach"
+
+msgid "will be woken up"
+msgstr "wird geweckt"
+
+msgid "doesn't solve the conflict alone"
+msgstr "löst den Konflikt nicht allein"
+
+msgid "Timer not found or already recording"
+msgstr "Timer nicht gefunden oder Aufnahme läuft bereits"
+
+msgid "Timer conflicts need a newer version of epghttpd"
+msgstr "Timerkonflikte brauchen eine neuere Version von epghttpd"
+
+msgid "epghttpd not reachable"
+msgstr "epghttpd nicht erreichbar"
+
+msgid "No timer conflicts"
+msgstr "Keine Timerkonflikte"
+
+msgid "Button$Move"
+msgstr "Verschieben"
+
+msgid "Button$Off"
+msgstr "Aus"
+
+msgid "Button$Delete"
+msgstr "Löschen"
+
+msgid "Button$Repeats"
+msgstr "Wiederholung"
+
+#, c-format
+msgid "Move to %s (will be woken up)?"
+msgstr "Auf %s verschieben (wird geweckt)?"
+
+#, c-format
+msgid "Move to %s?"
+msgstr "Auf %s verschieben?"
 
 msgid "Recorded"
 msgstr "Aufgenommen"
@@ -373,15 +463,6 @@ msgstr "An/Aus"
 
 msgid "Button$New"
 msgstr "Neu"
-
-msgid "Button$Delete"
-msgstr "Löschen"
-
-msgid "Delete timer?"
-msgstr "Timer löschen"
-
-msgid "Timer still recording - really delete?"
-msgstr "Timer zeichnet auf, dennoch löschen?"
 
 #, c-format
 msgid "Switching in %ld seconds to '%s'"

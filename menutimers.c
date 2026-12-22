@@ -23,8 +23,9 @@ const char* actions[] =
 // cMenuEpgEditTimer
 //***************************************************************************
 
-cMenuEpgEditTimer::cMenuEpgEditTimer(cMenuDb* db, cEpgTimer* Timer, bool New)
+cMenuEpgEditTimer::cMenuEpgEditTimer(cMenuDb* db, cEpgTimer* Timer, bool New, bool AskForConflict)
    : cOsdMenu(tr("Edit Timer"), 12),
+     askForConflict(AskForConflict),
      data(db)
 {
    SetMenuCategory(mcTimerEdit);
@@ -131,6 +132,72 @@ eOSState cMenuEpgEditTimer::SetFolder(void)
    return CloseSubMenu();
 }
 
+//***************************************************************************
+// Save
+//***************************************************************************
+
+eOSState cMenuEpgEditTimer::save()
+{
+   int recording = no;
+   long timerid = na;
+   char newType = data.typeIndex == 0 ? ttRecord : ttView;
+
+   {
+      GET_CHANNELS_READ(channels);
+
+#if APIVERSNUM >= 20301
+      const cChannel* ch = channels->GetByNumber(channelNr);
+#else
+      cChannel* ch = channels->GetByNumber(channelNr);
+#endif
+
+      if (!ch)
+      {
+         Skins.Message(mtError, tr("*** Invalid Channel ***"));
+         return osContinue;
+      }
+
+      data.channel = ch;
+
+      if (!*data.file)
+         strcpy(data.file, data.channel->ShortName(true));
+
+      cDbRow timerRow("timers");
+
+      data.toRow(&timerRow);
+
+      // get actual timer state from database (only for check if it is running)
+
+      menuDb->timerDb->clear();
+      menuDb->timerDb->setValue("ID", data.TimerId());
+      menuDb->timerDb->setValue("VDRUUID", data.getLastVdrUuid());
+
+      if (menuDb->timerDb->find() && menuDb->timerDb->hasCharValue("STATE", tsRunning))
+         recording = yes;
+
+      menuDb->timerDb->reset();
+
+      // ask for confirmation if timer running!
+
+      if (recording && strcmp(data.getVdrUuid(), data.getLastVdrUuid()) != 0)
+      {
+         if (!Interface->Confirm(tr("Timer still recording - really move to other VDR?")))
+            return osContinue;
+      }
+
+      if (menuDb->modifyTimer(&timerRow, data.getVdrUuid(), newType, &timerid) != success)
+         return osBack;
+   }
+
+   // the request to epghttpd must not be done with a lock
+
+   if (askForConflict && newType == ttRecord && (data.flags & tfActive) && strcmp(data.getVdrUuid(), "any") != 0
+       && menuDb->askForConflict(timerid))
+      return osEnd;
+
+   return osBack;
+}
+
 eOSState cMenuEpgEditTimer::ProcessKey(eKeys Key)
 {
    eOSState state = cOsdMenu::ProcessKey(Key);
@@ -140,56 +207,7 @@ eOSState cMenuEpgEditTimer::ProcessKey(eKeys Key)
       switch (Key)
       {
          case kOk:
-         {
-            int recording = no;
-
-            GET_CHANNELS_READ(channels);
-
-#if APIVERSNUM >= 20301
-            const cChannel* ch = channels->GetByNumber(channelNr);
-#else
-            cChannel* ch = channels->GetByNumber(channelNr);
-#endif
-
-            if (!ch)
-            {
-               Skins.Message(mtError, tr("*** Invalid Channel ***"));
-               break;
-            }
-
-            data.channel = ch;
-
-            if (!*data.file)
-               strcpy(data.file, data.channel->ShortName(true));
-
-            char newType = data.typeIndex == 0 ? ttRecord : ttView;
-            cDbRow timerRow("timers");
-
-            data.toRow(&timerRow);
-
-            // get actual timer state from database (only for check if it is running)
-
-            menuDb->timerDb->clear();
-            menuDb->timerDb->setValue("ID", data.TimerId());
-            menuDb->timerDb->setValue("VDRUUID", data.getLastVdrUuid());
-
-            if (menuDb->timerDb->find() && menuDb->timerDb->hasCharValue("STATE", tsRunning))
-               recording = yes;
-
-            menuDb->timerDb->reset();
-
-            // ask for confirmation if timer running!
-
-            if (recording && strcmp(data.getVdrUuid(), data.getLastVdrUuid()) != 0)
-            {
-               if (!Interface->Confirm(tr("Timer still recording - really move to other VDR?")))
-                  return osContinue;
-            }
-
-            menuDb->modifyTimer(&timerRow, data.getVdrUuid(), newType);
-
-            return osBack;
-         }
+            return save();
 
          case kRed:
             return AddSubMenu(new cMenuFolder(tr("Select folder"), &Folders, data.file));
@@ -415,23 +433,10 @@ eOSState cMenuEpgTimers::toggleState()
 
    cEpgTimer* timer = currentTimer();
 
-   if (timer)
+   if (timer && menuDb->toggleTimer(timer->TimerId(), timer->VdrUuid()) == success)
    {
-      menuDb->timerDb->clear();
-      menuDb->timerDb->setValue("ID", timer->TimerId());
-      menuDb->timerDb->setValue("VDRUUID", timer->VdrUuid());
-
-      if (menuDb->timerDb->find())
-      {
-         menuDb->timerDb->setCharValue("ACTION", taModify);
-         menuDb->timerDb->getValue("STATE")->setNull();
-         menuDb->timerDb->setValue("SOURCE", Epg2VdrConfig.uuid);
-         menuDb->timerDb->setValue("ACTIVE", !menuDb->timerDb->getIntValue("ACTIVE"));
-         menuDb->timerDb->update();
-         menuDb->triggerVdrs("TIMERJOB");  // trigger all!
-
-         tell(0, "Timer %s %sactivated", *timer->ToDescr(), menuDb->timerDb->getIntValue("ACTIVE") ? "" : "de");
-      }
+      if (menuDb->timerDb->getIntValue("ACTIVE") && timer->Type() != ttView && menuDb->askForConflict(timer->TimerId()))
+         return osEnd;
    }
 
    return osUser1;
@@ -457,36 +462,10 @@ eOSState cMenuEpgTimers::create()
 
 eOSState cMenuEpgTimers::remove()
 {
-   int recording = no;
-   cEpgTimer* ti = currentTimer();
+   cEpgTimer* timer = currentTimer();
 
-   if (!ti)
+   if (!timer || menuDb->confirmDeleteTimer(timer) == ignore)
       return osContinue;
-
-   if (!Interface->Confirm(tr("Delete timer?")))
-      return osContinue;
-
-   // get actual state from database
-
-   menuDb->timerDb->clear();
-   menuDb->timerDb->setValue("ID", ti->TimerId());
-   menuDb->timerDb->setValue("VDRUUID", ti->VdrUuid());
-
-   if (menuDb->timerDb->find() && menuDb->timerDb->hasCharValue("STATE", tsRunning))
-      recording = yes;
-
-   menuDb->timerDb->reset();
-
-   // check
-
-   if (recording && !Interface->Confirm(tr("Timer still recording - really delete?")))
-      return osContinue;
-
-   // request timer deletion
-
-   tell(0, "Deleting timer %s", *ti->ToDescr());
-
-   menuDb->deleteTimer(currentTimer()->TimerId());
 
    return osUser1;
 }
