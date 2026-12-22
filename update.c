@@ -214,6 +214,7 @@ int cUpdate::exit()
 }
 
 cDbFieldDef imageSizeDef("image", "image", cDBS::ffUInt, 0, cDBS::ftData);
+cDbFieldDef otherTimerCountDef("count", "count", cDBS::ffUInt, 0, cDBS::ftData);
 
 //***************************************************************************
 // Init/Exit Database Connections
@@ -642,6 +643,33 @@ int cUpdate::initDb()
 
    status += selectTimerByDoneId->prepare();
 
+   // select count(1) from timers
+   //   where doneid = ? and id <> ?
+   //     and (state in ('P','R','U') or state is null)
+   //     and (action is null or action not in ('D','T','F'))
+   //  - with own values, it is used while the rows of the timers table are fetched
+
+   otherDoneId.setField(timerDb->getField("DONEID"));
+   otherTimerId.setField(timerDb->getField("ID"));
+   otherTimerCount.setField(&otherTimerCountDef);
+
+   selectOtherTimersOfDone = new cDbStatement(timerDb);
+
+   selectOtherTimersOfDone->build("select ");
+   selectOtherTimersOfDone->bindTextFree("count(1)", &otherTimerCount, cDBS::bndOut);
+   selectOtherTimersOfDone->build(" from %s where %s = ", timerDb->TableName(), timerDb->getField("DONEID")->getDbName());
+   selectOtherTimersOfDone->bindTextFree("?", &otherDoneId, cDBS::bndIn);
+   selectOtherTimersOfDone->build(" and %s <> ", timerDb->getField("ID")->getDbName());
+   selectOtherTimersOfDone->bindTextFree("?", &otherTimerId, cDBS::bndIn);
+   selectOtherTimersOfDone->build(" and (%s in ('%c','%c','%c') or %s is null)",
+                                  timerDb->getField("STATE")->getDbName(), tsPending, tsRunning, tsUnknown,
+                                  timerDb->getField("STATE")->getDbName());
+   selectOtherTimersOfDone->build(" and (%s is null or %s not in ('%c','%c','%c'))",
+                                  timerDb->getField("ACTION")->getDbName(), timerDb->getField("ACTION")->getDbName(),
+                                  taDelete, taReject, taFailed);
+
+   status += selectOtherTimersOfDone->prepare();
+
    //-----------
    // select
    //    max(updsp)
@@ -814,6 +842,7 @@ int cUpdate::exitDb()
    delete selectTimerByEvent;        selectTimerByEvent = 0;
    delete selectTimerById;           selectTimerById = 0;
    delete selectTimerByDoneId;       selectTimerByDoneId = 0;
+   delete selectOtherTimersOfDone;   selectOtherTimersOfDone = 0;
    delete selectMaxUpdSp;            selectMaxUpdSp = 0;
    delete selectPendingTimerActions; selectPendingTimerActions = 0;
    delete selectSwitchTimerActions;  selectSwitchTimerActions = 0;
