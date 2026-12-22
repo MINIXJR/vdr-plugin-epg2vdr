@@ -1,0 +1,277 @@
+{
+ "conflicts": [
+  {
+   "vdruuid": "UUID-SERVER",
+   "start": 1798398000,
+   "kind": "devices",
+   "timers": [
+    {
+     "id": 13419,
+     "channelid": "S19.2E-1-1107-17505",
+     "file": "Storage Wars - Die Geschäftemacher~16x03 - Zeit ist Geld",
+     "start": 1798395060,
+     "end": 1798399740
+    },
+    {
+     "id": 13420,
+     "channelid": "S19.2E-1-1107-17505",
+     "file": "Storage Wars - Die Geschäftemacher~16x01 - So klingt Profit",
+     "start": 1798397940,
+     "end": 1798403220
+    },
+    {
+     "id": 12730,
+     "channelid": "S19.2E-1-1019-10301",
+     "file": "Tatort~Wien~Eisner und Fellner~2026x30 - 1352. Dann sind wir Helden",
+     "start": 1798398000,
+     "end": 1798405200
+    }
+   ],
+   "proposal": 4,
+   "options": [
+    {
+     "id": 13419,
+     "vdruuid": "UUID-YAVDR",
+     "vdrname": "yavdrbox",
+     "fits": true,
+     "reason": "",
+     "wakeup": false,
+     "solves": false,
+     "conflicting": []
+    },
+    {
+     "id": 13419,
+     "vdruuid": "UUID-SLZ",
+     "vdrname": "vdrslz",
+     "fits": true,
+     "reason": "",
+     "wakeup": true,
+     "solves": false,
+     "conflicting": []
+    },
+    {
+     "id": 13420,
+     "vdruuid": "UUID-YAVDR",
+     "vdrname": "yavdrbox",
+     "fits": true,
+     "reason": "",
+     "wakeup": false,
+     "solves": false,
+     "conflicting": []
+    },
+    {
+     "id": 13420,
+     "vdruuid": "UUID-SLZ",
+     "vdrname": "vdrslz",
+     "fits": true,
+     "reason": "",
+     "wakeup": true,
+     "solves": false,
+     "conflicting": []
+    },
+    {
+     "id": 12730,
+     "vdruuid": "UUID-YAVDR",
+     "vdrname": "yavdrbox",
+     "fits": true,
+     "reason": "",
+     "wakeup": false,
+     "solves": true,
+     "conflicting": []
+    },
+    {
+     "id": 12730,
+     "vdruuid": "UUID-SLZ",
+     "vdrname": "vdrslz",
+     "fits": true,
+     "reason": "",
+     "wakeup": true,
+     "solves": true,
+     "conflicting": []
+    }
+   ]
+  },
+  {
+   "vdruuid": "UUID-SERVER",
+   "start": 1798401420,
+   "kind": "devices",
+   "timers": [
+    {
+     "id": 13420,
+     "channelid": "S19.2E-1-1107-17505",
+     "file": "Storage Wars - Die Geschäftemacher~16x01 - So klingt Profit",
+     "start": 1798397940,
+     "end": 1798403220
+    },
+    {
+     "id": 12730,
+     "channelid": "S19.2E-1-1019-10301",
+     "file": "Tatort~Wien~Eisner und Fellner~2026x30 - 1352. Dann sind wir Helden",
+     "start": 1798398000,
+     "end": 1798405200
+    },
+    {
+     "id": 13421,
+     "channelid": "S19.2E-1-1107-17505",
+     "file": "Storage Wars - Die Geschäftemacher~16x05 - Elternglück",
+     "start": 1798401420,
+     "end": 1798406700
+    }
+   ],
+   "proposal": 2,
+   "options": [
+    {
+     "id": 13420,
+     "vdruuid": "UUID-YAVDR",
+     "vdrname": "yavdrbox",
+     "fits": true,
+     "reason": "",
+     "wakeup": false,
+     "solves": false,
+     "conflicting": []
+    },
+    {
+     "id": 13420,
+     "vdruuid": "UUID-SLZ",
+     "vdrname": "vdrslz",
+     "fits": true,
+     "reason": "",
+     "wakeup": true,
+     "solves": false,
+     "conflicting": []
+    },
+    {
+     "id": 12730,
+     "vdruuid": "UUID-YAVDR",
+     "vdrname": "yavdrbox",
+     "fits": true,
+     "reason": "",
+     "wakeup": false,
+     "solves": true,
+     "conflicting": []
+    },
+    {
+     "id": 12730,
+     "vdruuid": "UUID-SLZ",
+     "vdrname": "vdrslz",
+     "fits": true,
+     "reason": "",
+     "wakeup": true,
+     "solves": true,
+     "conflicting": []
+    },
+    {
+     "id": 13421,
+     "vdruuid": "UUID-YAVDR",
+     "vdrname": "yavdrbox",
+     "fits": true,
+     "reason": "",
+     "wakeup": false,
+     "solves": false,
+     "conflicting": []
+    },
+    {
+     "id": 13421,
+     "vdruuid": "UUID-SLZ",
+     "vdrname": "vdrslz",
+     "fits": true,
+     "reason": "",
+     "wakeup": true,
+     "solves": false,
+     "conflicting": []
+    }
+   ]
+  },
+  {
+   "vdruuid": "UUID-SERVER",
+   "start": 1798404900,
+   "kind": "devices",
+   "timers": [
+    {
+     "id": 12730,
+     "channelid": "S19.2E-1-1019-10301",
+     "file": "Tatort~Wien~Eisner und Fellner~2026x30 - 1352. Dann sind wir Helden",
+     "start": 1798398000,
+     "end": 1798405200
+    },
+    {
+     "id": 13421,
+     "channelid": "S19.2E-1-1107-17505",
+     "file": "Storage Wars - Die Geschäftemacher~16x05 - Elternglück",
+     "start": 1798401420,
+     "end": 1798406700
+    },
+    {
+     "id": 13422,
+     "channelid": "S19.2E-1-1107-17505",
+     "file": "Storage Wars - Die Geschäftemacher~16x06 - Heiße Luft oder Profit",
+     "start": 1798404900,
+     "end": 1798410000
+    }
+   ],
+   "proposal": 0,
+   "options": [
+    {
+     "id": 12730,
+     "vdruuid": "UUID-YAVDR",
+     "vdrname": "yavdrbox",
+     "fits": true,
+     "reason": "",
+     "wakeup": false,
+     "solves": true,
+     "conflicting": []
+    },
+    {
+     "id": 12730,
+     "vdruuid": "UUID-SLZ",
+     "vdrname": "vdrslz",
+     "fits": true,
+     "reason": "",
+     "wakeup": true,
+     "solves": true,
+     "conflicting": []
+    },
+    {
+     "id": 13421,
+     "vdruuid": "UUID-YAVDR",
+     "vdrname": "yavdrbox",
+     "fits": true,
+     "reason": "",
+     "wakeup": false,
+     "solves": false,
+     "conflicting": []
+    },
+    {
+     "id": 13421,
+     "vdruuid": "UUID-SLZ",
+     "vdrname": "vdrslz",
+     "fits": true,
+     "reason": "",
+     "wakeup": true,
+     "solves": false,
+     "conflicting": []
+    },
+    {
+     "id": 13422,
+     "vdruuid": "UUID-YAVDR",
+     "vdrname": "yavdrbox",
+     "fits": true,
+     "reason": "",
+     "wakeup": false,
+     "solves": false,
+     "conflicting": []
+    },
+    {
+     "id": 13422,
+     "vdruuid": "UUID-SLZ",
+     "vdrname": "vdrslz",
+     "fits": true,
+     "reason": "",
+     "wakeup": true,
+     "solves": false,
+     "conflicting": []
+    }
+   ]
+  }
+ ]
+}
