@@ -242,6 +242,9 @@ int cUpdate::checkChannelList()
    std::string state;
    int status = applyChannelList(list, sync, timerChannels, state);
 
+   if (status == success)
+      deviceInfoCheckAt = 0;              // publish the reception of the new channels with this loop
+
    if (status == ignore)                  // lists are locked, try again with the next loop
    {
       channelsCheckTrigger = yes;

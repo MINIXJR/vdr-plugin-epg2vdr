@@ -1868,8 +1868,13 @@ void cUpdate::Action()
          std::vector<std::string> ids;
          ids.swap(addedChannels);
 
+         setStep("refresh EPG (added channels)");
+
          for (const auto& id : ids)
          {
+            if (stopping())
+               break;
+
             if (!fullreload && dbConnected())
                refreshEpg(id.c_str());
          }
