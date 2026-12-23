@@ -899,6 +899,14 @@ int cUpdate::updateTimerTable()
    {
       int exist = no;
 
+      // count my timers to detect truncated (epmty) table
+      //  -> on empty table ignore known timer ids
+      // also with an open request, else the last timer would be inserted again instead of deleted,
+      //  only new ones (create) may be added to a truncated table too
+
+      if (!timerDb->hasCharValue("TYPE", ttView) && !timerDb->hasCharValue("ACTION", taCreate))
+         cnt++;
+
       // delete only assumed timers
 
       if (!timerDb->getValue("ACTION")->isEmpty() && !timerDb->hasCharValue("ACTION", taAssumed))
@@ -908,11 +916,6 @@ int cUpdate::updateTimerTable()
 
       if (timerDb->hasCharValue("TYPE", ttView))
          continue;
-
-      // count my timers to detect truncated (epmty) table
-      //  -> on empty table ignore known timer ids
-
-      cnt++;
 
       for (const auto& info : localTimers)
       {
