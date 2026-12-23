@@ -662,6 +662,9 @@ int cUpdate::performTimerJobs()
 
    timerJobsUpdateTriggered = no;
 
+   if (modifyCount)
+      updateRunningRecordings();       // the stop time may have changed
+
    tell(0, "Timer requests done, created %d, modified %d, deleted %d in %s",
         createCount, modifyCount, deleteCount, ms2Dur(cTimeMs::Now()-start).c_str());
 
@@ -1154,6 +1157,8 @@ int cUpdate::recordingChanged()
 
             if (timerDb->hasCharValue("STATE", tsDeleted))
                timerWasDeleted = yes;
+            else if (rr->cancelled)       // still known by VDR but inactive or deleted
+               timerDb->setCharValue("STATE", rr->timerGone ? tsDeleted : tsPending);
             else
                timerDb->setCharValue("STATE", rr->failed ? tsError : rr->finished ? tsFinished : tsRunning);
 
@@ -1166,6 +1171,27 @@ int cUpdate::recordingChanged()
          timerDb->reset();
       }
 
+      // recording again after it was judged (tuner was lost, timer switched off and on again)?
+      //  Then the done entry is planned again, otherwise the search timer creates a further timer
+
+      if (!rr->finished && !rr->doneChecked && rr->doneid != na)
+      {
+         timerDoneDb->clear();
+         timerDoneDb->setValue("ID", rr->doneid);
+
+         if (timerDoneDb->find() &&
+             (timerDoneDb->hasCharValue("STATE", tdsRecordingFailed) || timerDoneDb->hasCharValue("STATE", tdsTimerDeleted)))
+         {
+            tell(1, "Info: Recording '%s' continues, reset 'done state' for doneid %ld", rr->file.c_str(), rr->doneid);
+            timerDoneDb->setCharValue("STATE", tdsTimerCreated);
+            timerDoneDb->setValue("INFO", "");
+            timerDoneDb->update();
+         }
+
+         timerDoneDb->reset();
+         rr->doneChecked = true;
+      }
+
       // second: update done entry and remove from 'running' if 'finished' ..
 
       if (rr->finished)
@@ -1175,9 +1201,17 @@ int cUpdate::recordingChanged()
             timerDoneDb->clear();
             timerDoneDb->setValue("ID", rr->doneid);
 
-            if (timerDoneDb->find())
+            // moved to an other VDR while recording? Then the done entry belongs to the new timer
+
+            if ((timerWasDeleted || rr->cancelled) && isDoneOfOtherTimer(rr->doneid, getTimerIdOf(rr->aux.c_str())))
             {
-               if (timerWasDeleted)
+               tell(1, "Keeping done entry (%ld) of stopped recording '%s', it's used by an other timer", rr->doneid, rr->file.c_str());
+            }
+            else if (timerDoneDb->find())
+            {
+               if (timerWasDeleted && timerDoneDb->hasCharValue("STATE", tdsTimerRejected))
+                  tell(1, "Timer of doneid %ld was rejected", rr->doneid);  // by epgd, keep it
+               else if (timerWasDeleted || rr->cancelled)
                   timerDoneDb->setCharValue("STATE", tdsTimerDeleted);     // -> Recording deleted
                else if (rr->failed)
                   timerDoneDb->setCharValue("STATE", tdsRecordingFailed);  // -> Recording failed
