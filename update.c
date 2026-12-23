@@ -1709,6 +1709,8 @@ void cUpdate::Action()
       if (switchTimerTrigger)
          checkSwitchTimer();
 
+      updateRunningRecordings();
+
       // recording stuff
 
       setStep("recording state");
@@ -1760,6 +1762,16 @@ void cUpdate::Action()
                recordingErrorsTrigger = yes;
             }
          }
+      }
+      else if (dbConnected() && recordingBreakExpired())
+      {
+         // a recording was stopped too early and not resumed, VDR doesn't notify us again
+
+         setStep("recording break");
+         performRecordingActions();
+
+         if (Epg2VdrConfig.shareInWeb)
+            recordingChanged();
       }
       else if (dbConnected() && lastRecordingDeleteAt+5*tmeSecondsPerMinute < time(0))
       {

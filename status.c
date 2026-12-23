@@ -156,6 +156,11 @@ void cUpdate::Recording(const cDevice* Device, const char* Name, const char* Fil
    waitCondition.Broadcast();            // wakeup
 }
 
+// seconds a recording may be stopped before it's judged
+
+static const int allowedBreakDuration {2};      // timer switched off or deleted, nothing to wait for
+static const int allowedResumeDuration {30};    // timer still active, VDR may resume the recording
+
 //***************************************************************************
 // Perform Pending Recording Notification
 //  (got by cStatus::MsgRecording(....) above)
@@ -163,7 +168,6 @@ void cUpdate::Recording(const cDevice* Device, const char* Name, const char* Fil
 
 int cUpdate::performRecordingActions(bool final)
 {
-   const int allowedBreakDuration {2};
    const int lateStartTolerance {60};      // seconds
 
    // VDR stops the running recordings on exit, even before it stops the plugins
@@ -179,13 +183,13 @@ int cUpdate::performRecordingActions(bool final)
       std::swap(actions, pendingRecordingActions);
    }
 
-   // the last call, judge also a recording which is just in a break (its stop was already processed)
+   // judge also a recording which is just in a break (its stop was already processed), at the
+   //  last call and if the break took too long. There is no further notification for it
 
-   if (final)
    {
       cMutexLock lock(&runningRecMutex);
 
-      if (runningRecordings.First())
+      if (final ? runningRecordings.First() != nullptr : actions.empty() && recordingBreakExpired())
          actions.push({ "", "", na, false });
    }
 
@@ -240,6 +244,10 @@ int cUpdate::performRecordingActions(bool final)
                if (recording) // already handled -> a resume?!
                {
                   tell(1, "Info: Detected resume of '%s' on device %d", action.name.c_str(), action.cardIndex);
+
+                  if (!recording->finished)
+                     recording->lastBreak = 0;
+
                   continue;
                }
 
@@ -264,6 +272,11 @@ int cUpdate::performRecordingActions(bool final)
                   cMutexLock lock(&pendingRecMutex);
                   recording->interrupted = resumedRecordings.count(recording->fileName) > 0;
                }
+
+               // continued after it was judged -> not started late, its length covers the part before too
+
+               if (judgedRecordings.count(recording->fileName))
+                  recording->recStart = recording->startTime;
 
                runningRecordings.Add(recording);
                tell(1, "Info: Recording '%s' with doneid %d added to running list [%s]", action.name.c_str(), doneid,
@@ -301,9 +314,12 @@ int cUpdate::performRecordingActions(bool final)
             const cTimer* t = Timers->GetById(rr->id, rr->remote);
 
             if (t && t->Recording())
+            {
+               rr->lastBreak = 0;         // resumed, a further break starts again
                continue;
+            }
 
-            if (action.fileName.empty() && (rr->finished || rr->fileName.empty()))   // last call, see above
+            if (action.fileName.empty() && (rr->finished || rr->fileName.empty()))   // see above
                continue;
 
             tell(2,"Info: Valid timer for recording '%s' on Server '%s'", rr->file.c_str(), rr->remote);
@@ -326,6 +342,17 @@ int cUpdate::performRecordingActions(bool final)
                recFraction = double(recLen) * 100.0 / timerLengthSecs;
             }
 
+            // switched off or deleted? VDR itself deletes a timer only after its end
+
+            const bool switchedOff = t && !t->HasFlags(tfActive);
+            const time_t stoppedAt = rr->lastBreak ? rr->lastBreak : time(0);
+            const bool stoppedByUser = (switchedOff || !t) && stoppedAt < rr->timerStop;
+
+            // the user has deleted the recording too, there is nothing to measure
+
+            if (stoppedByUser && !pRecording && !rr->fileName.empty())
+               recFraction = 0;
+
             // assure timer has reached it's end or at least the configured part (default 90% vps / 98%) was recorded
 
             lengthReached = recFraction >= (rr->vps ? minCompletePctVps : minCompletePct);
@@ -346,17 +373,24 @@ int cUpdate::performRecordingActions(bool final)
             else if (!rr->lastBreak)
                rr->lastBreak = time(0);   // store first break
 
+            // stopped by the user before its end? Then the user doesn't want it
+
+            const bool cancelled = !lengthReached && stoppedByUser;
+            const int allowedBreak = t && !switchedOff ? allowedResumeDuration : allowedBreakDuration;
+
             // exiting: VDR has stopped the running recordings since it is going to exit, the
             //  incomplete ones have failed, even if VDR resumes them on its next start. Without
             //  this the state would remain open if VDR isn't started again before their end
 
-            if (!rr->lastBreak || exiting || time(0) - rr->lastBreak > allowedBreakDuration || time(0) >= rr->stopTime)
+            if (!rr->lastBreak || exiting || time(0) - rr->lastBreak > allowedBreak || time(0) >= rr->timerStop)
             {
                const char* reason = "";
 
-               if (rr->interrupted)
+               if (cancelled)
+                  reason = switchedOff ? ", timer switched off" : ", timer deleted";
+               else if (rr->interrupted)
                   reason = ", interrupted by a stop of VDR";
-               else if (!complete && exiting && time(0) < rr->stopTime)
+               else if (!complete && exiting && time(0) < rr->timerStop)
                   reason = ", VDR stopped";
                else if (startedLate)
                   reason = ", started late";
@@ -367,6 +401,9 @@ int cUpdate::performRecordingActions(bool final)
                tell(1, "Info: %s", infoTxt);
                rr->finished = yes;
                rr->failed = !complete;
+               rr->cancelled = cancelled;
+               rr->timerGone = !t;
+               judgedRecordings.insert(recFileName);
                rr->setInfo(infoTxt);
                free(infoTxt);
             }
@@ -459,6 +496,58 @@ int cUpdate::performRecordingActions(bool final)
    }
 
    return done;
+}
+
+//***************************************************************************
+// Update Running Recordings
+//  - take the current stop time of the timers. At the end of the recording it's too
+//    late, VDR deletes a finished timer at once
+//***************************************************************************
+
+int cUpdate::updateRunningRecordings()
+{
+   {
+      cMutexLock lock(&runningRecMutex);
+
+      if (!runningRecordings.First())
+         return done;
+   }
+
+   GET_TIMERS_READ(timers);
+   cMutexLock lock(&runningRecMutex);
+
+   for (cRunningRecording* rr = runningRecordings.First(); rr; rr = runningRecordings.Next(rr))
+   {
+      const cTimer* t = timers->GetById(rr->id, rr->remote);
+
+      if (t && t->Recording())
+         rr->timerStop = t->StopTime();
+   }
+
+   return done;
+}
+
+//***************************************************************************
+// Recording Break Expired
+//  - is there a stopped recording which isn't judged yet, VDR may have resumed it
+//***************************************************************************
+
+bool cUpdate::recordingBreakExpired()
+{
+   cMutexLock lock(&runningRecMutex);
+
+   for (cRunningRecording* rr = runningRecordings.First(); rr; rr = runningRecordings.Next(rr))
+   {
+      // judged but not stored since the connection was lost
+
+      if (rr->finished && Epg2VdrConfig.shareInWeb)
+         return true;
+
+      if (!rr->finished && rr->lastBreak && !rr->fileName.empty() && time(0) - rr->lastBreak > allowedBreakDuration)
+         return true;
+   }
+
+   return false;
 }
 
 //***************************************************************************

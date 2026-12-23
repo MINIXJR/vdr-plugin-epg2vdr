@@ -50,6 +50,7 @@ class cRunningRecording : public cListObject
          aux = notNull(t->Aux());
          startTime = t->StartTime();
          stopTime = t->StopTime();
+         timerStop = stopTime;
          file = notNull(t->File());
          recStart = time(0);
          if (t->Event())
@@ -75,10 +76,14 @@ class cRunningRecording : public cListObject
       std::string fileName; // recording directory, set at recording start
       time_t startTime {0};
       time_t stopTime {0};
+      time_t timerStop {0}; // current stop time of the timer, it may be changed while recording
       time_t recStart {0};  // time the recording actually started
       bool manual {false};  // timer not created by a search timer
       bool vps {false};
       bool interrupted {false};  // resumed after VDR was stopped, has a gap
+      bool cancelled {false};    // timer switched off or deleted by the user while recording
+      bool timerGone {false};    // timer doesn't exist anymore at VDR
+      bool doneChecked {false};  // done entry checked at the start of the recording
 };
 
 //***************************************************************************
@@ -276,6 +281,8 @@ class cUpdate : public cThread, public cStatus, public cParameters
       int updateRecordingDirectory(const char* name, int hierarchyLevels);
       int updatePendingRecordingInfoFiles();
       int performRecordingActions(bool final = false);
+      bool recordingBreakExpired();
+      int updateRunningRecordings();
       int storeAllRecordingInfoFiles();
       int updateRecordingInfoFiles();
       int updateRecordingErrors();
@@ -425,6 +432,7 @@ class cUpdate : public cThread, public cStatus, public cParameters
       std::queue<RecordingAction> pendingRecordingActions; // recordings actions (start/stop)
       std::set<std::string> startedRecordings;             // directories of all recordings started since VDR is running
       std::set<std::string> resumedRecordings;             // directories of recordings resumed after a stop of VDR
+      std::set<std::string> judgedRecordings;              // directories of recordings already judged, used only by our thread
       cMutex pendingRecMutex;
 
       // timers with a running recording to delete, done by VDRs main thread
