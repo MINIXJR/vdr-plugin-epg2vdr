@@ -1,3 +1,10 @@
+vdr-plugin-epg2vdr (1.2.29+git20261223-234-ed9bbdc-1minixjr0~noble+local-1) noble; urgency=medium
+
+  * Fix state of stopped recordings, fix deleting the last timer of a
+    VDR
+
+ -- VDR Builder <builder@localhost>  Wed, 23 Dec 2026 14:58:45 +0100
+
 vdr-plugin-epg2vdr (1.2.29+git20261222-229-3076c32-1minixjr0~noble+local-1) noble; urgency=medium
 
   * Merge upstream 1.2.29: central channel list, DB-API 9; keep the
