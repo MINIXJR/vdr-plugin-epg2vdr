@@ -17,7 +17,8 @@ Build-Depends: cdbs,
  python3-dev,
  libjansson-dev,
  libarchive-dev,
- libtinyxml2-dev
+ libtinyxml2-dev,
+ libpcre2-dev
 Standards-Version: 3.9.5
 Homepage: http://projects.vdr-developer.org/projects/plg-epg2vdr
 

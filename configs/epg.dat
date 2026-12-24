@@ -74,6 +74,11 @@ Table events
    SCRSERIESEPISODE     ""                                                   scrseriesepisode     Int          0 Data,
    SCRMOVIEID           ""                                                   scrmovieid           Int          0 Data,
    SCRSP                ""                                                   scrsp                Int          0 Data,
+
+   ORIGTITLE            ""                                                   origtitle            Ascii      200 Data filter epgd|httpd|epg2vdr,
+   ORIGSHORTTEXT        ""                                                   origshorttext        Ascii      300 Data filter epgd|httpd|epg2vdr,
+   ORIGLONGDESCRIPTION  ""                                                   origlongdescription  MText    25000 Data filter epgd|httpd|epg2vdr,
+   RULEFLG              "changed fields: 1 title, 2 shorttext, 4 longdescription" ruleflg         Int          0 Data filter epgd|httpd|epg2vdr,
 }
 
 // ----------------------------------------------------------------
@@ -94,6 +99,33 @@ Index events
    sourceupdsp          ""  SOURCE UPDSP,
    scrseriesid          ""  SCRSERIESID,
    channelidstarttime   ""  CHANNELID STARTTIME,
+}
+
+// ----------------------------------------------------------------
+// Table EPG Rules
+//  - rules to correct the data of the events, see lib/epgrules.h
+// ----------------------------------------------------------------
+
+Table epgrules
+{
+   ID                   ""                                     id           UInt         0 Primary|Autoinc,
+
+   INSSP                ""                                     inssp        Int          0 Meta,
+   UPDSP                ""                                     updsp        Int          0 Meta,
+
+   POS                  "rules are applied in this order"      pos          UInt         0 Data,
+   ACTIVE               ""                                     active       UInt         0 Data,
+   NAME                 ""                                     name         Ascii      100 Data,
+   SOURCES              "comma separated, extern -> all but vdr" sources    Ascii      200 Data,
+   CHANNELS             "comma separated channel ids, empty -> all" channels Text     2000 Data,
+   CONDFIELD            "optional condition"                   condfield    Ascii       20 Data,
+   CONDPATTERN          ""                                     condpattern  Text      1000 Data,
+   CONDFLAGS            ""                                     condflags    Ascii       10 Data,
+   FIELD                "title, shorttext or description"      field        Ascii       20 Data,
+   PATTERN              ""                                     pattern      Text      1000 Data,
+   FLAGS                ""                                     flags        Ascii       10 Data,
+   SUBSTITUTE           "1 replace, 0 take the named groups"   substitute   UInt         0 Data,
+   REPLACEMENT          ""                                     replacement  Text      1000 Data,
 }
 
 // ----------------------------------------------------------------

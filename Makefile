@@ -68,7 +68,7 @@ OBJS = $(PLUGIN).o \
        menu.o menusched.o menutimers.o menudone.o menusearchtimer.o menuconflicts.o
 
 LIBS += $(HLIB)
-LIBS += -lrt -larchive -lcrypto
+LIBS += -lrt -larchive -lcrypto -lpcre2-8
 LIBS += $(shell pkg-config --libs uuid)
 LIBS += $(shell pkg-config --libs tinyxml2)
 LIBS += $(shell $(SQLCFG) --libs_r)
