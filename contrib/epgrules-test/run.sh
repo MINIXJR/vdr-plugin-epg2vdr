@@ -140,6 +140,13 @@ send 1 "Panda (358)" "Folge 1" "Text"
 is "texts" "Panda (358)|Folge 1|Text" "$(row 1 "$TEXTS")"
 is "not marked" "-|-|-|-" "$(row 1 "$MARKS")"
 
+echo "== rule for several fields"
+clear
+rule 1 title,shorttext,description 'a' 1 'b'
+send 1 "aXa" "a" "Tag"
+is "replaced in all fields" "bXa|b|Tbg|7|aXa|a|Tag" "$(row 1 "$TEXTS, $MARKS")"
+clear
+
 echo "== rule stored while the VDR is running"
 rule 1 title "$NUMBER" 1
 send 1 "Panda (358)" "Folge 1" "Text"
