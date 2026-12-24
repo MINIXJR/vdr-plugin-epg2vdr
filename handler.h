@@ -738,15 +738,21 @@ class cEpgHandlerInstance
          eventsDb->setValue("TableId", event->TableID());
          eventsDb->setValue("Version", event->Version());
 
-         const std::string oldTitle = eventsDb->getStrValue("Title");
+         std::string oldTitle = eventsDb->getStrValue("Title");
 
          eventsDb->setValue("Title", event->Title());
 
          // texts which aren't sent anymore are kept, but not the ones of an other programme at this time
 
-         if (!insert && oldTitle != eventsDb->getStrValue("Title"))
+         std::string newTitle = eventsDb->getStrValue("Title");
+
+         prepareCompressed(oldTitle);
+         prepareCompressed(newTitle);
+
+         if (!insert && oldTitle != newTitle)
          {
-            for (const char* f : { "ShortText", "LongDescription", "Contents", "Genre", "Country", "Year" })
+            for (const char* f : { "ShortText", "LongDescription", "Contents", "Genre", "Country", "Year",
+                                   "EpisodeCompName", "EpisodeCompShortName", "EpisodeCompPartName", "EpisodeLang" })
                eventsDb->getValue(f)->setNull();
          }
 

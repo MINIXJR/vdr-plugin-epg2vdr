@@ -25,6 +25,15 @@ const uint32_t ruleMatchLimit {100000};
 const uint64_t ruleMaxTime {1000000};            // [µs]
 const uint64_t ruleMaxTimePerEvent {200};        // [µs]
 
+//  - only over the last events, else cheap ones hide the expensive ones in a VDR running for weeks
+
+const uint64_t ruleTimeWindow {10000};           // [events]
+
+//  - a few very slow events are enough, epg2vdr applies the rules while it blocks the EPG of the VDR
+
+const uint64_t ruleSlowEvent {20000};            // [µs]
+const int ruleMaxSlowEvents {3};
+
 const int maxRating {99};
 
 static const char* brokenText = "Das Muster zerlegt Umlaute oder Sonderzeichen, der Schalter 'u' fehlt";
@@ -71,6 +80,7 @@ struct cEpgRules::Compiled
    bool off {false};
    uint64_t time {0};            // [µs]
    uint64_t events {0};
+   int slow {0};                 // number of very slow events
 
    bool isFor(const std::string& source) const           // 'extern': all but the events of the broadcasters
    { return sources.count(source) || (source != "vdr" && sources.count("extern")); }
@@ -453,14 +463,22 @@ int cEpgRules::apply(cEpgRuleEvent& event, std::set<long>* used)
       if (applyRule(*rule, event) && used)
          used->insert(rule->rule.id);
 
-      rule->time += cpuTime() - start;
-      rule->events++;
+      const uint64_t duration = cpuTime() - start;
 
-      if (rule->time > ruleMaxTime && rule->time / rule->events > ruleMaxTimePerEvent)
+      rule->time += duration;
+      rule->events++;
+      rule->slow += duration > ruleSlowEvent;
+
+      if (rule->slow >= ruleMaxSlowEvents || (rule->time > ruleMaxTime && rule->time / rule->events > ruleMaxTimePerEvent))
       {
          rule->off = true;
          expensive.push_back("'" + rule->rule.name + "': Das Muster ist zu aufwendig ("
                              + std::to_string(rule->time / rule->events / 1000.0).substr(0, 5) + " ms je Sendung), die Regel ist abgeschaltet");
+      }
+      else if (rule->events >= ruleTimeWindow)
+      {
+         rule->time /= 2;
+         rule->events /= 2;
       }
    }
 

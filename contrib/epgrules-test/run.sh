@@ -196,6 +196,12 @@ clear; rule 1 shorttext '^' 1 'X '
 send 1 "Titel" "Unter" "Text"
 send 1 "Titel" "" "Text"
 is "kept" "Titel|X Unter|Unter" "$(row 1 "title, shorttext, origshorttext")"
+send 3 "Der Titel" "Unter" "Text"
+send 3 "Der  Titel " "" ""
+is "kept, other blanks in the title" "X Unter|Text" "$(row 3 "shorttext, longdescription")"
+sql "update events set episodecompname = 'E', episodecomppartname = 'P' where eventid = 3"
+send 3 "Anderes" "" ""
+is "episode of the other programme is removed" "-|-" "$(row 3 "ifnull(episodecompname,'-'), ifnull(episodecomppartname,'-')")"
 long=$(printf 'Ä%.0s' {1..150})
 send 2 "$long" "Unter" "Text"
 send 2 "$long" "" "Text"
