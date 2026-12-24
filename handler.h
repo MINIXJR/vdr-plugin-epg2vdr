@@ -8,6 +8,7 @@
 #pragma once
 
 #include "lib/vdrlocks.h"
+#include "lib/epgrulerow.h"
 #include "update.h"
 
 #define CHANNELMARKOBSOLETE "OBSOLETE"
@@ -167,6 +168,11 @@ class cEpgHandlerInstance
          compDb = new cDbTable(connection, "components");
          if (compDb->open() != success) return fail;
 
+         parametersDb = new cDbTable(connection, "parameters");
+         if (parametersDb->open() != success) return fail;
+
+         initRules();
+
          // VDR calls the handler while holding the schedules write lock, a long lock wait
          //   at the database blocks the VDR main loop (watchdog!) -> wait only a few seconds,
          //   the segment is skipped then and handled again with the next EIT cycle
@@ -285,6 +291,10 @@ class cEpgHandlerInstance
             delete selectDelFlg;  selectDelFlg = 0;
             delete delCompOf;     delCompOf = 0;
 
+            delete selectRules;   selectRules = 0;
+            delete rulesDb;       rulesDb = 0;
+            delete parametersDb;  parametersDb = 0;
+
             delete vdrDb;         vdrDb = 0;
             delete eventsDb;      eventsDb = 0;
             delete compDb;        compDb = 0;
@@ -296,6 +306,93 @@ class cEpgHandlerInstance
          }
 
          return done;
+      }
+
+      //***************************************************************************
+      // EPG Rules
+      //  - rules of the user to correct the events, maintained in the web interface.
+      //    Without the table the events are stored without corrections
+      //***************************************************************************
+
+      int initRules()
+      {
+         epgRules = cEpgRules();
+         epgRulesVersion = na;
+
+         rulesDb = new cDbTable(connection, "epgrules");
+
+         if (rulesDb->open() == success)
+         {
+            // select * from epgrules order by pos, id
+
+            selectRules = new cDbStatement(rulesDb);
+
+            selectRules->build("select ");
+            selectRules->bindAllOut();
+            selectRules->build(" from %s order by %s, %s", rulesDb->TableName(),
+                               rulesDb->getField("POS")->getDbName(), rulesDb->getField("ID")->getDbName());
+
+            if (selectRules->prepare() == success)
+               return success;
+         }
+
+         tell(0, "Handler: Error: Can't read the EPG rules, the events are stored without corrections");
+
+         delete selectRules;   selectRules = 0;
+         delete rulesDb;       rulesDb = 0;
+
+         return fail;
+      }
+
+      // load the rules if they were changed, called with each transaction
+
+      void checkRules()
+      {
+         if (!selectRules)
+            return;
+
+         // read the version first, rules stored in the meantime are loaded again with the next check
+
+         parametersDb->clear();
+         parametersDb->setValue("OWNER", EPGDNAME);
+         parametersDb->setValue("NAME", "epgRulesVersion");
+
+         const long version = parametersDb->find() ? atol(parametersDb->getStrValue("VALUE")) : 0;
+
+         parametersDb->reset();
+
+         if (version == epgRulesVersion)
+            return;
+
+         rulesDb->clear();
+
+         if (selectRules->execute() != success)        // an error isn't an empty list, keep the known rules
+            return;
+
+         std::vector<cEpgRule> rules;
+         std::vector<std::string> errors;
+
+         for (int f = selectRules->getAffected() > 0; f; f = selectRules->fetch())
+            rules.push_back(ruleOfRow(rulesDb->getRow()));
+
+         selectRules->freeResult();
+
+         epgRules.set(rules, errors);
+         epgRulesVersion = version;
+
+         for (const auto& e : errors)
+            tell(0, "Handler: Warning: Ignoring EPG rule %s", e.c_str());
+
+         tell(1, "Handler: Loaded %d EPG rules", (int)rules.size());
+      }
+
+      void beginTransaction()
+      {
+         if (connection->inTransaction())
+            return;
+
+         connection->startTransaction();
+         checkRules();
       }
 
       int updateMemList()
@@ -478,8 +575,7 @@ class cEpgHandlerInstance
             tell(4, "Handler: Handle insert (or starttime update) of event '%s' (%d) for channel '%s'",
                  evtKey, EventID, (const char*)channelId.ToString());
 
-            if (!connection->inTransaction())
-               connection->startTransaction();
+            beginTransaction();
 
             return true;
          }
@@ -509,8 +605,7 @@ class cEpgHandlerInstance
                  Version, TableID,
                  evtMemList[evtKey].version, evtMemList[evtKey].tableid);
 
-         if (!connection->inTransaction())
-            connection->startTransaction();
+         beginTransaction();
 
          return true;
       }
@@ -544,8 +639,6 @@ class cEpgHandlerInstance
             tell(0, "Handler: Error missing tact in HandleEvent");
             return false;
          }
-
-         std::string comp;
 
          // lookup the event ..
          //   first try by starttime
@@ -637,10 +730,26 @@ class cEpgHandlerInstance
                  event->Title(), (const char*)channelId.ToString(),
                  l2pTime(eventsDb->getIntValue("VPS")).c_str(), l2pTime(event->Vps()).c_str());
 
+         // back to the texts of the broadcaster, the rules are applied to the new ones below
+
+         restoreOriginals(eventsDb->getRow());
+
          eventsDb->setValue("Source", "vdr");
          eventsDb->setValue("TableId", event->TableID());
          eventsDb->setValue("Version", event->Version());
+
+         const std::string oldTitle = eventsDb->getStrValue("Title");
+
          eventsDb->setValue("Title", event->Title());
+
+         // texts which aren't sent anymore are kept, but not the ones of an other programme at this time
+
+         if (!insert && oldTitle != eventsDb->getStrValue("Title"))
+         {
+            for (const char* f : { "ShortText", "LongDescription", "Contents", "Genre", "Country", "Year" })
+               eventsDb->getValue(f)->setNull();
+         }
+
          eventsDb->setValue("LongDescription", event->Description());
          eventsDb->setValue("Duration", event->Duration());
          eventsDb->setValue("ParentalRating", event->ParentalRating());
@@ -659,6 +768,16 @@ class cEpgHandlerInstance
 
          if (!isEmpty(contents))
             eventsDb->setValue("CONTENTS", contents);
+
+         // correct them by the rules of the user, also sets the texts to compare
+
+         const int mask = applyRules(epgRules, eventsDb->getRow());
+
+         setCompFields(eventsDb->getRow());
+
+         for (const auto& w : epgRules.takeWarnings())
+            tell(0, "Handler: Warning: EPG rule %s, first at '%s' (%s)", w.c_str(),
+                 eventsDb->getStrValue(mask & rfTitle ? "ORIGTITLE" : "TITLE"), eventsDb->getStrValue("CHANNELID"));
 
          // components ..
 
@@ -681,29 +800,6 @@ class cEpgHandlerInstance
                compDb->setValue("Description", p->description ? p->description : "");
                checkWrite(compDb->store());
             }
-         }
-
-         // compressed ..
-
-         if (event->Title())
-         {
-            comp = event->Title();
-            prepareCompressed(comp);
-            eventsDb->setValue("COMPTITLE", comp.c_str());
-         }
-
-         if (!isEmpty(event->ShortText()))
-         {
-            comp = event->ShortText();
-            prepareCompressed(comp);
-            eventsDb->setValue("COMPSHORTTEXT", comp.c_str());
-         }
-
-         if (!isEmpty(event->Description()))
-         {
-            comp = event->Description();
-            prepareCompressed(comp);
-            eventsDb->setValue("COMPLONGDESCRIPTION", comp.c_str());
          }
 
          if (segmentAborted)
@@ -922,6 +1018,12 @@ class cEpgHandlerInstance
       cDbTable* mapDb {};
       cDbTable* vdrDb {};
       cDbTable* compDb {};
+      cDbTable* parametersDb {};
+      cDbTable* rulesDb {};
+
+      cEpgRules epgRules;
+      long epgRulesVersion {na};
+      cDbStatement* selectRules {};
 
       cDbValue* endTime {};
       cDbStatement* updateDelFlg {};

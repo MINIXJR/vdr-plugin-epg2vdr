@@ -1,0 +1,13 @@
+Test of the EPG rules for the DVB events
+----------------------------------------
+
+run.sh starts a VDR with this plugin and the test plugin 'rulestest', which hands
+events over to the EPG handlers in the same way as the EIT filter of VDR. The
+events are written to a test database (127.0.0.1:33077, database rules_vdr, it's
+created again with each run), no device, no other VDR and no epgd is used.
+
+The tables are created by the driver of the epgd test: build the epgd and call its
+contrib/epgrules-test/db-test.sh once before.
+
+  EPGD     source tree of the epgd (../vdr-epg-daemon)
+  DB_*     access to the test database server

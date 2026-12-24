@@ -12,7 +12,7 @@ HLIB      = -L. -lhorchi
 DEMO = demo
 TEST = tst
 
-LIBOBJS = common.o config.o db.o epgservice.o dbdict.o json.o xml.o
+LIBOBJS = common.o epgrules.o config.o db.o epgservice.o dbdict.o json.o xml.o
 
 ifdef USEJPEG
    LIBOBJS += imgtools.o
