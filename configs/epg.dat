@@ -121,7 +121,7 @@ Table epgrules
    CONDFIELD            "optional condition"                   condfield    Ascii       20 Data,
    CONDPATTERN          ""                                     condpattern  Text      1000 Data,
    CONDFLAGS            ""                                     condflags    Ascii       10 Data,
-   FIELD                "title, shorttext or description"      field        Ascii       20 Data,
+   FIELD                "comma separated: title, shorttext, description" field Ascii   50 Data,
    PATTERN              ""                                     pattern      Text      1000 Data,
    FLAGS                ""                                     flags        Ascii       10 Data,
    SUBSTITUTE           "1 replace, 0 take the named groups"   substitute   UInt         0 Data,

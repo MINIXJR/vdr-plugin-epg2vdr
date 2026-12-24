@@ -42,7 +42,7 @@ struct cEpgRule
    std::string condField;             // optional, the rule is applied only if this field matches condPattern
    std::string condPattern;
    std::string condFlags;
-   std::string field;                 // title, shorttext or description
+   std::string field;                 // title, shorttext or description, with 'substitute' also a comma separated list
    std::string pattern;
    std::string flags;                 // g i m s u x X
    std::string replacement;           // only used with 'substitute'
@@ -95,6 +95,7 @@ class cEpgRules
       struct Compiled;
 
       static std::shared_ptr<Compiled> compile(const cEpgRule& rule, std::string& error);
+      bool substitute(Compiled& rule, const cEpgRuleEvent& event, std::string& subject);
       bool applyRule(Compiled& rule, cEpgRuleEvent& event);
       bool failed(Compiled& rule, int code);
       bool failed(Compiled& rule, const std::string& text);
@@ -108,11 +109,13 @@ class cEpgRules
 //***************************************************************************
 // Read the Rules of a regexp.conf (epgfixer)
 //  - one entry per rule, all inactive, with the reason if it can't be used
+//  - the name is the comment above the rule, else a short description
+//  - the same replacement for several fields one below the other becomes one rule
 //***************************************************************************
 
 struct cEpgRuleLine
 {
-   int line {0};
+   int line {0};                 // the first one
    std::string text;
    bool ok {false};
    std::string error;

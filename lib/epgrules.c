@@ -68,6 +68,7 @@ struct cEpgRules::Compiled
    cEpgRule rule;
    std::set<std::string> sources;
    std::set<std::string> channels;
+   std::set<std::string> fields;
    Code re;
    Code cond;
    MatchData match;
@@ -290,8 +291,21 @@ std::shared_ptr<cEpgRules::Compiled> cEpgRules::compile(const cEpgRule& rule, st
 
    error.clear();
 
-   if (!fieldOf(dummy, rule.field))
-      error = "Unbekanntes Feld '" + rule.field + "'";
+   c->fields = toSet(rule.field);
+
+   for (const auto& field : c->fields)
+   {
+      if (error.empty() && !fieldOf(dummy, field))
+         error = "Unbekanntes Feld '" + field + "'";
+   }
+
+   if (!error.empty())
+      return nullptr;
+
+   if (c->fields.empty())
+      error = "Die Regel hat kein Feld";
+   else if (c->fields.size() > 1 && !rule.substitute)
+      error = "Benannte Gruppen können nur aus einem Feld übernommen werden";
    else if (rule.pattern.empty())
       error = "Das Muster ist leer";
    else if (!rule.condField.empty() && !fieldOf(dummy, rule.condField))
@@ -496,11 +510,48 @@ static void setRating(int& rating, const std::string& value)
 }
 
 //***************************************************************************
+// Substitute - replace the match in a field, true if it was changed
+//***************************************************************************
+
+bool cEpgRules::substitute(Compiled& rule, const cEpgRuleEvent& event, std::string& subject)
+{
+   const uint32_t options = PCRE2_SUBSTITUTE_EXTENDED | PCRE2_SUBSTITUTE_OVERFLOW_LENGTH | (rule.global ? PCRE2_SUBSTITUTE_GLOBAL : 0);
+   std::string out(subject.length() * 2 + 256, 0);
+   int rc {PCRE2_ERROR_NOMEMORY};
+
+   for (int i = 0; i < 2 && rc == PCRE2_ERROR_NOMEMORY; i++)
+   {
+      PCRE2_SIZE size = out.length();
+
+      rc = pcre2_substitute(rule.re.get(), (PCRE2_SPTR)subject.c_str(), subject.length(), 0, options, rule.match.get(),
+                            rule.context.get(), (PCRE2_SPTR)rule.rule.replacement.c_str(), rule.rule.replacement.length(),
+                            (PCRE2_UCHAR*)&out[0], &size);
+
+      if (rc != PCRE2_ERROR_NOMEMORY || size > out.length())
+         out.resize(size == PCRE2_UNSET ? 0 : size);
+   }
+
+   if (rc < 0)
+      return failed(rule, rc);
+
+   if (rc == 0 || out == subject || (out.empty() && &subject == &event.title))
+      return false;
+
+   if (!isUtf8(out))
+      return failed(rule, brokenText);
+
+   subject = out;
+   return true;
+}
+
+//***************************************************************************
 // Apply Rule - true if something was changed
 //***************************************************************************
 
 bool cEpgRules::applyRule(Compiled& rule, cEpgRuleEvent& event)
 {
+   // checked once, before the first field is changed
+
    if (rule.cond)
    {
       const std::string& text = *fieldOf(event, rule.rule.condField);
@@ -510,41 +561,19 @@ bool cEpgRules::applyRule(Compiled& rule, cEpgRuleEvent& event)
          return failed(rule, rc);
    }
 
-   std::string& subject = *fieldOf(event, rule.rule.field);
-
    if (rule.rule.substitute)
    {
-      const uint32_t options = PCRE2_SUBSTITUTE_EXTENDED | PCRE2_SUBSTITUTE_OVERFLOW_LENGTH | (rule.global ? PCRE2_SUBSTITUTE_GLOBAL : 0);
-      std::string out(subject.length() * 2 + 256, 0);
-      int rc {PCRE2_ERROR_NOMEMORY};
+      bool changed {false};
 
-      for (int i = 0; i < 2 && rc == PCRE2_ERROR_NOMEMORY; i++)
-      {
-         PCRE2_SIZE size = out.length();
+      for (const auto& field : rule.fields)
+         changed = substitute(rule, event, *fieldOf(event, field)) || changed;
 
-         rc = pcre2_substitute(rule.re.get(), (PCRE2_SPTR)subject.c_str(), subject.length(), 0, options, rule.match.get(),
-                               rule.context.get(), (PCRE2_SPTR)rule.rule.replacement.c_str(), rule.rule.replacement.length(),
-                               (PCRE2_UCHAR*)&out[0], &size);
-
-         if (rc != PCRE2_ERROR_NOMEMORY || size > out.length())
-            out.resize(size == PCRE2_UNSET ? 0 : size);
-      }
-
-      if (rc < 0)
-         return failed(rule, rc);
-
-      if (rc == 0 || out == subject || (out.empty() && &subject == &event.title))
-         return false;
-
-      if (!isUtf8(out))
-         return failed(rule, brokenText);
-
-      subject = out;
-      return true;
+      return changed;
    }
 
    // named groups
 
+   const std::string& subject = *fieldOf(event, *rule.fields.begin());
    int rc = pcre2_match(rule.re.get(), (PCRE2_SPTR)subject.c_str(), subject.length(), 0, 0, rule.match.get(), rule.context.get());
 
    if (rc < 0)
@@ -737,6 +766,72 @@ static bool parseLine(std::string text, cEpgRule& rule, std::string& error)
    return cEpgRules::check(rule, error) == success;
 }
 
+// name of a rule without comment
+
+static std::string describe(const cEpgRule& rule)
+{
+   static const std::pair<const char*, const char*> labels[] =
+      { { "title", "Titel" }, { "shorttext", "Untertitel" }, { "description", "Beschreibung" } };
+
+   const std::set<std::string> fields = toSet(rule.field);
+   std::string s;
+
+   for (const auto& l : labels)
+      if (fields.count(l.first))
+         s += (s.empty() ? "" : ", ") + std::string(l.second);
+
+   s += ": " + rule.pattern;
+
+   return !rule.substitute ? s : s + (rule.replacement.empty() ? " löschen" : " → " + rule.replacement);
+}
+
+// shorten to the size of the name, at the end of a word if there is one in the second half
+
+static std::string toName(std::string s)
+{
+   static const std::string dots {"…"};
+
+   if (s.length() <= maxRuleName)
+      return s;
+
+   size_t len = maxRuleName - dots.length();
+   const size_t blank = s.rfind(' ', len);
+
+   if (blank != std::string::npos && blank > maxRuleName / 2)
+      len = blank;
+
+   while (len && (s[len] & 0xC0) == 0x80)               // don't cut inside of a UTF-8 character
+      len--;
+
+   return s.substr(0, len) + dots;
+}
+
+// take the field into the rule before if this is the only difference
+
+static bool merge(cEpgRule& to, const cEpgRule& rule)
+{
+   const std::set<std::string> fields = toSet(to.field);
+
+   if (!to.substitute || !rule.substitute || to.pattern != rule.pattern || to.flags != rule.flags || to.replacement != rule.replacement ||
+       to.channels != rule.channels || to.condField != rule.condField || to.condPattern != rule.condPattern || to.condFlags != rule.condFlags)
+      return false;
+
+   // the condition of the second one would be checked with the text changed by the first one
+
+   if (fields.count(rule.field) || fields.count(to.condField))
+      return false;
+
+   std::string list;
+
+   for (const char* f : { "title", "shorttext", "description" })
+      if (fields.count(f) || rule.field == f)
+         list += (list.empty() ? "" : ",") + std::string(f);
+
+   to.field = list;
+
+   return true;
+}
+
 std::vector<cEpgRuleLine> parseRegexpConf(const std::string& text)
 {
    std::vector<cEpgRuleLine> result;
@@ -744,6 +839,8 @@ std::vector<cEpgRuleLine> parseRegexpConf(const std::string& text)
    std::string s;
    std::string comment;
    int line {0};
+   bool named {false};           // the last rule has a comment
+   bool mergeable {false};       // the last rule is the line before and valid
 
    while (std::getline(in, s))
    {
@@ -755,16 +852,24 @@ std::vector<cEpgRuleLine> parseRegexpConf(const std::string& text)
       if (s.find_first_not_of(" \t") == std::string::npos)
       {
          comment.clear();
+         mergeable = false;
          continue;
       }
 
       if (s[0] == '#')
       {
-         // the comment above a rule is its name, except separators and disabled rules
+         // the comment above a rule is its name, without disabled rules and beginning behind a separator or headline
 
-         size_t from = s.find_first_not_of("# \t-");
-         comment = from == std::string::npos || s.find("=s/") != std::string::npos || s.find("=m/") != std::string::npos
-            ? "" : s.substr(from);
+         if (s.find("=s/") != std::string::npos || s.find("=m/") != std::string::npos)
+            continue;
+
+         const size_t from = s.find_first_not_of("# \t-");
+
+         if (from == std::string::npos || s.compare(0, 3, "###") == 0)
+            comment.clear();
+         else
+            comment += (comment.empty() ? "" : " ") + s.substr(from, s.find_last_not_of(" \t") - from + 1);
+
          continue;
       }
 
@@ -772,19 +877,21 @@ std::vector<cEpgRuleLine> parseRegexpConf(const std::string& text)
 
       l.line = line;
       l.text = s;
-      l.rule.name = comment.empty() ? "Zeile " + std::to_string(line) : comment;
+      l.ok = parseLine(s, l.rule, l.error);
 
-      if (l.rule.name.length() > maxRuleName)
+      if (l.ok && comment.empty() && mergeable && merge(result.back().rule, l.rule))
       {
-         size_t len = maxRuleName;
+         result.back().text += "\n" + s;
 
-         while (len && (l.rule.name[len] & 0xC0) == 0x80)      // don't cut inside of a UTF-8 character
-            len--;
+         if (!named)
+            result.back().rule.name = toName(describe(result.back().rule));
 
-         l.rule.name.erase(len);
+         continue;
       }
 
-      l.ok = parseLine(s, l.rule, l.error);
+      named = !comment.empty();
+      mergeable = l.ok;
+      l.rule.name = toName(named ? comment : l.ok ? describe(l.rule) : "Zeile " + std::to_string(line));
       result.push_back(l);
       comment.clear();
    }
