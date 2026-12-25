@@ -2367,7 +2367,7 @@ int cUpdate::refreshEpg(const char* forChannelId, int maxTries)
 
             // Kanal fertig machen ..
 
-            timerChanges += adjustVpsTimers(timers, &channelId);
+            timerChanges += adjustVpsTimers(timers, s);
             s->Sort();
             s->SetModified();
 
