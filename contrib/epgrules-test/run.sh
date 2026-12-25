@@ -214,6 +214,11 @@ send 2 "$long" "Unter" "Text"
 send 2 "$long" "" "Text"
 is "kept, title longer than its field" "X Unter" "$(row 2 shorttext)"
 
+echo "== title in front of the shorttext"
+clear; rule 1 title "$NUMBER" 1; rule 2 shorttext '^{title}(?:[\\s:|]+|$)' 1
+send 1 "Die Mumie (1)" "Die Mumie Action, USA 1999" "Text"
+is "removed" "Die Mumie|Action, USA 1999|Text" "$(row 1 "$TEXTS")"
+
 echo "== rules can't be read"
 clear; rule 1 title "$NUMBER" 1
 vstop; sql "alter table epgrules rename epgrules_off"

@@ -43,7 +43,7 @@ struct cEpgRule
    std::string condPattern;
    std::string condFlags;
    std::string field;                 // title, shorttext or description, with 'substitute' also a comma separated list
-   std::string pattern;
+   std::string pattern;               // {title} stands for the title of the event, also in condPattern
    std::string flags;                 // g i m s u x X
    std::string replacement;           // only used with 'substitute'
    bool substitute {false};           // replace the match, else take the named groups
@@ -95,6 +95,7 @@ class cEpgRules
       struct Compiled;
 
       static std::shared_ptr<Compiled> compile(const cEpgRule& rule, std::string& error);
+      bool setTitle(Compiled& rule, const std::string& title);
       bool substitute(Compiled& rule, const cEpgRuleEvent& event, std::string& subject);
       bool applyRule(Compiled& rule, cEpgRuleEvent& event);
       bool failed(Compiled& rule, int code);
