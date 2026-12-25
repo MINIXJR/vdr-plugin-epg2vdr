@@ -585,6 +585,16 @@ int cUpdate::performTimerJobs()
 
             updateTimerObjectFromRow(timer, timerDb->getRow(), event);
 
+            // a running recording can't be switched, the times are still those of the old mode
+
+            if (!insert && timer->Recording())
+            {
+               if (hadVps)
+                  timer->SetFlags(tfVps);
+               else
+                  timer->ClrFlags(tfVps);
+            }
+
             const bool wantVps = timerDb->getValue("VPS")->isNull() ? isVpsWanted(timer) : timerDb->getIntValue("VPS") != 0;
             const bool sameTimes = timer->Start() == oldStart && timer->Stop() == oldStop && timer->Day() == oldDay;
 

@@ -247,7 +247,7 @@ class cMenuEpgEditTimer : public cOsdMenu
             int toRow(cDbRow* timerRow)
             {
                char directory[512+TB] {};
-               char epgaux[512+TB] {};
+               char epgaux[10000+TB] {};
 
                timerRow->clear();
 
@@ -258,7 +258,7 @@ class cMenuEpgEditTimer : public cOsdMenu
                timerRow->setValue("CHANNELID", channel->GetChannelID().ToString());
 
                // Extract directory from aux tags if present
-               if (aux && contentOfTag("epgd", aux, epgaux, 512) == success)
+               if (aux && contentOfTag("epgd", aux, epgaux, 10000) == success)
                   contentOfTag("directory", epgaux, directory, 512);
 
                // If directory is set and file starts with it, strip the directory prefix

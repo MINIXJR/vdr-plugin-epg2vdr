@@ -33,7 +33,7 @@ int contentOfTag(const char* tag, const char* xml, char* buf, int size)
       s += strlen(sTag.c_str());
 
       if (buf)
-         sprintf(buf, "%.*s", (int)(e-s), s);
+         snprintf(buf, size + 1, "%.*s", (int)(e-s), s);     // buffers have TB additional bytes
 
       return success;
    }
@@ -47,12 +47,12 @@ int contentOfTag(const char* tag, const char* xml, char* buf, int size)
 
 int contentOfTag(const cTimer* timer, const char* tag, char* buf, int size)
 {
-   char epgaux[512+TB] {};
+   char epgaux[10000+TB] {};
 
    if (!timer || isEmpty(timer->Aux()))
       return fail;
 
-   if (contentOfTag("epgd", timer->Aux(), epgaux, 512) != success)
+   if (contentOfTag("epgd", timer->Aux(), epgaux, 10000) != success)
       return fail;
 
    if (contentOfTag(tag, epgaux, buf, size) != success)
@@ -63,13 +63,13 @@ int contentOfTag(const cTimer* timer, const char* tag, char* buf, int size)
 
 int contentOfTag(const cTimer* timer, const char* tag, int& value)
 {
-   char epgaux[512+TB] {};
+   char epgaux[10000+TB] {};
    char buf[100+TB] {};
 
    if (!timer || isEmpty(timer->Aux()))
       return fail;
 
-   if (contentOfTag("epgd", timer->Aux(), epgaux, 512) != success)
+   if (contentOfTag("epgd", timer->Aux(), epgaux, 10000) != success)
       return fail;
 
    if (contentOfTag(tag, epgaux, buf, 100) != success)
@@ -100,12 +100,12 @@ int getTimerIdOf(const cTimer* timer)
 int getTimerIdOf(const char* aux)
 {
    char tid[100+TB] {};
-   char epgaux[512+TB] {};
+   char epgaux[10000+TB] {};
 
    if (isEmpty(aux))
       return na;
 
-   if (contentOfTag("epgd", aux, epgaux, 512) != success)
+   if (contentOfTag("epgd", aux, epgaux, 10000) != success)
       return fail;
 
    if (contentOfTag("timerid", epgaux, tid, 100) != success)
@@ -627,12 +627,28 @@ bool isVpsWanted(const cTimer* timer)
 }
 
 //***************************************************************************
+// Remove Tag Of Timer
+//***************************************************************************
+
+static void removeTagOf(cTimer* timer, const char* tag)
+{
+   char aux[10000+TB] {};
+
+   snprintf(aux, sizeof(aux), "%s", notNull(timer->Aux(), ""));
+   removeTag(aux, tag);
+   timer->SetAux(aux);
+}
+
+//***************************************************************************
 // Set VPS Of Timer
 //   - VDR assigns a VPS timer only to a event with exactly the start time of
 //     the timer as VPS time, therefore flag and times have to be set together
 //   - events without VPS time (e.g. not merged with the DVB event up to now) get
 //     a normal timer, marked by the tag 'vpswait' to enable VPS later
 //   - resetTimes: set the times by the event (incl. margins) if VPS isn't used
+//   - VDR assigns a normal timer to the event with the most overlap, due to the
+//     margins this may be a longer neighbour. Therefore the timer gets the given
+//     event and its id is stored in the tag 'vpsevent' for adjustVpsTimers()
 //***************************************************************************
 
 bool setVpsOfTimer(cTimer* timer, const cEvent* event, bool wanted, bool resetTimes)
@@ -643,22 +659,30 @@ bool setVpsOfTimer(cTimer* timer, const cEvent* event, bool wanted, bool resetTi
    const bool useVps = wanted && event->Vps();
    const bool wait = wanted && !useVps;
    int tagWait = no;
+   char tagEvent[20+TB] {};
    bool changed = false;
 
    contentOfTag(timer, "vpswait", tagWait);
+   contentOfTag(timer, "vpsevent", tagEvent, 20);
+
+   const std::string eventId = wanted ? std::to_string(event->EventID()) : "";
+
+   if (eventId != tagEvent)
+   {
+      if (wanted)
+         setTagTo(timer, "vpsevent", eventId.c_str());
+      else
+         removeTagOf(timer, "vpsevent");
+
+      changed = true;
+   }
 
    if (!!tagWait != wait)
    {
       if (wait)
          setTagTo(timer, "vpswait", yes);
       else
-      {
-         char aux[10000+TB] {};
-
-         snprintf(aux, sizeof(aux), "%s", timer->Aux());
-         removeTag(aux, "vpswait");
-         timer->SetAux(aux);
-      }
+         removeTagOf(timer, "vpswait");
 
       changed = true;
    }
@@ -672,6 +696,11 @@ bool setVpsOfTimer(cTimer* timer, const cEvent* event, bool wanted, bool resetTi
 
       changed = true;
    }
+
+   // VDR starts and stops by the running status of the assigned event
+
+   if (useVps && timer->SetEvent(event))
+      changed = true;
 
    if (useVps || resetTimes)
    {
@@ -709,22 +738,37 @@ bool setVpsOfTimer(cTimer* timer, const cEvent* event, bool wanted, bool resetTi
 //***************************************************************************
 // Adjust VPS Timers
 //   - take over added, changed or removed VPS times of the events
+//   - only for the timers of the channel of 'schedule'
+//   - uses the event requested by the database (tag 'vpsevent'), timer->Event()
+//     may be a neighbour. If it is gone leave the timer as it is, epgd assigns an
+//     other one. Without this tag (timer created at the VDR) take timer->Event()
 //   - timers have to be locked for write and schedules at least for read
 //***************************************************************************
 
-int adjustVpsTimers(cTimers* timers, const tChannelID* channelId)
+int adjustVpsTimers(cTimers* timers, const cSchedule* schedule)
 {
    int count = 0;
 
    for (cTimer* timer = timers->First(); timer; timer = timers->Next(timer))
    {
-      if (!timer->Local() || !timer->Event() || !timer->Channel())
+      char eventId[20+TB] {};
+
+      if (!timer->Local() || !timer->Channel() || !isVpsWanted(timer))
          continue;
 
-      if (channelId && !(timer->Channel()->GetChannelID() == *channelId))
+      if (!(timer->Channel()->GetChannelID() == schedule->ChannelID()))
          continue;
 
-      if (isVpsWanted(timer) && setVpsOfTimer(timer, timer->Event(), true, timer->HasFlags(tfVps)))
+      const cEvent* event = timer->Event();
+
+      if (contentOfTag(timer, "vpsevent", eventId, 20) == success)
+#if APIVERSNUM > 20501
+         event = schedule->GetEventById(strtoul(eventId, 0, 10));
+#else
+         event = schedule->GetEvent(strtoul(eventId, 0, 10));
+#endif
+
+      if (event && setVpsOfTimer(timer, event, true, timer->HasFlags(tfVps)))
          count++;
    }
 
