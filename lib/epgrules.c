@@ -40,6 +40,10 @@ static const char* brokenText = "Das Muster zerlegt Umlaute oder Sonderzeichen, 
 
 const size_t maxRuleName {100};
 
+// placeholder in the patterns: title of the event as left by the rules before, taken literally
+
+static const std::string titleMark = "{title}";
+
 // named groups in the order they are applied
 
 enum RuleGroup
@@ -63,6 +67,15 @@ static const char* ruleGroups[rgCount] =
 typedef std::shared_ptr<pcre2_code> Code;
 typedef std::shared_ptr<pcre2_match_data> MatchData;
 
+// pattern with the placeholder, compiled again for each title
+
+struct TitlePattern
+{
+   std::string text;             // empty if the placeholder isn't used
+   uint32_t options {0};
+   std::string title;            // the one it's compiled for
+};
+
 struct cEpgRules::Compiled
 {
    cEpgRule rule;
@@ -71,6 +84,8 @@ struct cEpgRules::Compiled
    std::set<std::string> fields;
    Code re;
    Code cond;
+   TitlePattern reTitle;
+   TitlePattern condTitle;
    MatchData match;
    MatchData condMatch;
    std::shared_ptr<pcre2_match_context> context;
@@ -190,6 +205,67 @@ static Code compilePattern(const std::string& pattern, uint32_t options, std::st
    }
 
    return Code(re, pcre2_code_free);
+}
+
+// insert a title into the pattern, false if there is no placeholder
+//  - \{title} is text, \k{title} and \g{title} are references to the group 'title'
+//  - without UTF each byte is a character of its own, some >= 0x80 are ignored by the flag 'x' if not escaped
+
+static bool withTitle(const std::string& pattern, uint32_t options, const std::string& title, std::string& result)
+{
+   const bool utf = options & PCRE2_UTF;
+   std::string text = "(?:";
+   bool found {false};
+
+   for (unsigned char c : title)
+   {
+      if (c < 0x80 ? !isalnum(c) : (!utf || c >= 0xC0))
+         text += '\\';
+
+      text += c;
+   }
+
+   text += ")";
+   result.clear();
+
+   for (size_t i = 0; i < pattern.length(); )
+   {
+      size_t len {1};
+
+      if (pattern[i] == '\\')
+      {
+         const bool reference = i + 1 < pattern.length() && strchr("kg", pattern[i+1]);
+         len = reference && pattern.compare(i + 2, titleMark.length(), titleMark) == 0 ? 2 + titleMark.length() : 2;
+      }
+      else if (pattern.compare(i, titleMark.length(), titleMark) == 0)
+      {
+         result += text;
+         i += titleMark.length();
+         found = true;
+         continue;
+      }
+
+      result += pattern.substr(i, len);
+      i += len;
+   }
+
+   return found;
+}
+
+// compile a pattern of a rule, with the placeholder at first only to check it
+
+static Code compileRule(const std::string& pattern, uint32_t options, TitlePattern& title, std::string& error)
+{
+   std::string text;
+
+   if (withTitle(pattern, options, "x", text))
+   {
+      title.text = pattern;
+      title.options = options;
+      title.title = "x";
+   }
+
+   return compilePattern(text, options, error);
 }
 
 // the special group (?<content:16>) of the epgfixer isn't valid for PCRE2, take the value and remove it
@@ -328,10 +404,10 @@ std::shared_ptr<cEpgRules::Compiled> cEpgRules::compile(const cEpgRule& rule, st
    if (!rule.substitute)
       c->content = extractContent(pattern);
 
-   if (!(c->re = compilePattern(pattern, options, error)))
+   if (!(c->re = compileRule(pattern, options, c->reTitle, error)))
       return nullptr;
 
-   if (!rule.condPattern.empty() && !(c->cond = compilePattern(rule.condPattern, condOptions, error)))
+   if (!rule.condPattern.empty() && !(c->cond = compileRule(rule.condPattern, condOptions, c->condTitle, error)))
    {
       error = "Bedingung: " + error;
       return nullptr;
@@ -510,6 +586,37 @@ static void setRating(int& rating, const std::string& value)
 }
 
 //***************************************************************************
+// Set Title - compile the patterns with the placeholder for the title of the event,
+//   false if the rule can't be applied (event without title)
+//***************************************************************************
+
+bool cEpgRules::setTitle(Compiled& rule, const std::string& title)
+{
+   auto set = [&](TitlePattern& pattern, Code& re)
+   {
+      if (pattern.text.empty() || pattern.title == title)
+         return true;
+
+      if (title.empty())
+         return false;
+
+      std::string error;
+      std::string text;
+      withTitle(pattern.text, pattern.options, title, text);
+      Code code = compilePattern(text, pattern.options, error);
+
+      if (!code)
+         return failed(rule, error);
+
+      re = code;
+      pattern.title = title;
+      return true;
+   };
+
+   return set(rule.condTitle, rule.cond) && set(rule.reTitle, rule.re);
+}
+
+//***************************************************************************
 // Substitute - replace the match in a field, true if it was changed
 //***************************************************************************
 
@@ -550,6 +657,9 @@ bool cEpgRules::substitute(Compiled& rule, const cEpgRuleEvent& event, std::stri
 
 bool cEpgRules::applyRule(Compiled& rule, cEpgRuleEvent& event)
 {
+   if (!setTitle(rule, event.title))
+      return false;
+
    // checked once, before the first field is changed
 
    if (rule.cond)
