@@ -308,6 +308,8 @@ cDbStatement* cSearchTimer::prepareSearchStatement(cDbRow* searchTimer, cDbTable
    int searchfields = searchTimer->getIntValue("SEARCHFIELDS");
    int searchfields1 = searchTimer->getIntValue("SEARCHFIELDS1");
    int casesensitiv = searchTimer->getIntValue("CASESENSITIV");
+   int durationMin = searchTimer->getIntValue("DURATIONMIN");
+   int durationMax = searchTimer->getIntValue("DURATIONMAX");
    int weekdays = searchTimer->getValue("WEEKDAYS")->isNull() ? (int)na : searchTimer->getIntValue("WEEKDAYS");
 
    switch (searchmode)
@@ -509,6 +511,14 @@ cDbStatement* cSearchTimer::prepareSearchStatement(cDbRow* searchTimer, cDbTable
 
       select->build(")");
    }
+
+   // duration [min], the limits are included
+
+   if (durationMin > 0)
+      select->build(" and e.%s >= %d", db->getField("DURATION")->getDbName(), durationMin * tmeSecondsPerMinute);
+
+   if (durationMax > 0)
+      select->build(" and e.%s < %d", db->getField("DURATION")->getDbName(), (durationMax+1) * tmeSecondsPerMinute);
 
    if (weekdays > 0)
    {

@@ -840,6 +840,8 @@ Table searchtimers
    CATEGORY             "e.g. 'Spielfilm','Serie'"                             category             Ascii      150 Data,
    GENRE                "e.g. 'Krimi','Action'"                                genre                Ascii      150 Data,
    YEAR                 "e.g. '2010-2015'"                                     year                 Ascii       10 Data,
+   DURATIONMIN          "duration of the event [min], 0 or NULL -> any"        durationmin          UInt         0 Data,
+   DURATIONMAX          "duration of the event [min], 0 or NULL -> any"        durationmax          UInt         0 Data,
    TIPP                 ""                                                     tipp                 Ascii      250 Data,
    NOEPGMATCH           ""                                                     noepgmatch           Int          0 Data,
 
