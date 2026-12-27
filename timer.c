@@ -963,23 +963,55 @@ int cUpdate::updateTimerTable()
       {
          int doneid = timerDb->getIntValue("DONEID");
 
+         // VDR removes timers after their end, only the ones which disappear earlier are deleted by the user.
+         //   Without a recording the broadcast was missed (VDR was off) or the timer was switched off. Both
+         //   must not block a repeat, for this the user deletes the timer or marks the event as recorded
+
+         bool expired = timerDb->getIntValue("_ENDTIME") > 0 && timerDb->getIntValue("_ENDTIME") <= time(0);
+         bool wasRunning = timerDb->hasCharValue("STATE", tsRunning);
+         bool switchedOff = !timerDb->getValue("ACTIVE")->isNull() && !timerDb->getIntValue("ACTIVE");
+         const char* reason = switchedOff ? "Not recorded, the timer was switched off" : "Not recorded, the broadcast was missed";
+
          if (!timerDb->hasCharValue("STATE", tsFinished) &&
              !timerDb->hasCharValue("STATE", tsRunning) &&
              !timerDb->hasCharValue("STATE", tsError))
          {
-            timerDb->setCharValue("STATE", tsDeleted);
+            timerDb->setCharValue("STATE", expired && !switchedOff ? tsFinished : tsDeleted);
+
+            if (expired)
+            {
+               if (timerDb->getValue("INFO")->isEmpty())      // keep the info of a cancelled recording
+                  timerDb->setValue("INFO", reason);
+
+               tell(0, "Info: Timer (%ld) '%s' has expired without a recording (%s)", timerDb->getIntValue("ID"),
+                    timerDb->getStrValue("FILE"), switchedOff ? "switched off" : "missed");
+            }
+
             timerDb->update();
          }
+
+         // the end of a recording is judged by recordingChanged(), don't release the done entry before.
+         //   If this never happens (VDR has crashed) epgd closes it
+
+         if (expired && wasRunning)
+            continue;
 
          if (doneid > 0 && !isDoneOfOtherTimer(doneid, timerDb->getIntValue("ID")))
          {
             timerDoneDb->clear();
             timerDoneDb->setValue("ID", doneid);
 
+            // 'D' together with a switched off timer: it was switched off while recording
+
             if (timerDoneDb->find() &&
-                (timerDoneDb->hasCharValue("STATE", tdsTimerCreated) || timerDoneDb->hasCharValue("STATE", tdsTimerRequested)))
+                (timerDoneDb->hasCharValue("STATE", tdsTimerCreated) || timerDoneDb->hasCharValue("STATE", tdsTimerRequested) ||
+                 (expired && switchedOff && timerDoneDb->hasCharValue("STATE", tdsTimerDeleted))))
             {
-               timerDoneDb->setCharValue("STATE", tdsTimerDeleted);
+               timerDoneDb->setCharValue("STATE", !expired ? tdsTimerDeleted : switchedOff ? tdsTimerRejected : tdsRecordingFailed);
+
+               if (expired && timerDoneDb->getValue("INFO")->isEmpty())
+                  timerDoneDb->setValue("INFO", reason);
+
                timerDoneDb->update();
             }
          }
