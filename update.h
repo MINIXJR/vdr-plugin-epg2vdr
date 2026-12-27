@@ -275,6 +275,8 @@ class cUpdate : public cThread, public cStatus, public cParameters
       int performTimerJobs();
       int recordingChanged();
       bool isDoneOfOtherTimer(long doneid, long timerid);
+      bool isRecordingOfTimer(long timerid);
+      bool isDoneJudged(long doneid);
       int updateTimerDone(int timerid, int doneid, char state, const char* info = nullptr);
       int hasTimerChanged();
       int takeSwitchTimer();

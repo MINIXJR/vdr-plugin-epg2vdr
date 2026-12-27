@@ -652,6 +652,8 @@ int cUpdate::performTimerJobs()
 
          if (isDoneOfOtherTimer(doneid, timerid))
             tell(1, "Keeping done entry (%d) of deleted timer (%d), it's used by an other timer", doneid, timerid);
+         else if (timerDb->getIntValue("_ENDTIME") > 0 && timerDb->getIntValue("_ENDTIME") <= time(0) && isDoneJudged(doneid))
+            tell(1, "Keeping done entry (%d) of deleted timer (%d), the broadcast is over and already judged", doneid, timerid);
          else
             updateTimerDone(timerid, doneid, requetedAction == taDelete ? tdsTimerDeleted : tdsTimerRejected);
 
@@ -802,6 +804,46 @@ bool cUpdate::isDoneOfOtherTimer(long doneid, long timerid)
    selectOtherTimersOfDone->freeResult();
 
    return used;
+}
+
+//***************************************************************************
+// Is Done Judged
+//  - is the recording done or failed, e.g. by an other VDR to which the timer was moved while this one was off
+//***************************************************************************
+
+bool cUpdate::isDoneJudged(long doneid)
+{
+   if (doneid <= 0)
+      return false;
+
+   timerDoneDb->clear();
+   timerDoneDb->setValue("ID", doneid);
+
+   bool judged = timerDoneDb->find() &&
+      (timerDoneDb->hasCharValue("STATE", tdsRecordingDone) || timerDoneDb->hasCharValue("STATE", tdsRecordingFailed));
+
+   timerDoneDb->reset();
+
+   return judged;
+}
+
+//***************************************************************************
+// Is Recording Of Timer
+//  - is there a recording of this timer which is running or not judged yet, the state of the
+//    timer isn't sufficient since epgd closes timers some minutes after their planned end
+//***************************************************************************
+
+bool cUpdate::isRecordingOfTimer(long timerid)
+{
+   cMutexLock lock(&runningRecMutex);
+
+   for (cRunningRecording* rr = runningRecordings.First(); rr; rr = runningRecordings.Next(rr))
+   {
+      if (!rr->aux.empty() && getTimerIdOf(rr->aux.c_str()) == timerid)
+         return true;
+   }
+
+   return false;
 }
 
 //***************************************************************************
@@ -965,10 +1007,12 @@ int cUpdate::updateTimerTable()
 
          // VDR removes timers after their end, only the ones which disappear earlier are deleted by the user.
          //   Without a recording the broadcast was missed (VDR was off) or the timer was switched off. Both
-         //   must not block a repeat, for this the user deletes the timer or marks the event as recorded
+         //   must not block a repeat, for this the user deletes the timer or marks the event as recorded.
+         // Repeating timers don't expire, and without 'Share in Web' the state of recordings isn't maintained
 
-         bool expired = timerDb->getIntValue("_ENDTIME") > 0 && timerDb->getIntValue("_ENDTIME") <= time(0);
-         bool wasRunning = timerDb->hasCharValue("STATE", tsRunning);
+         bool expired = Epg2VdrConfig.shareInWeb && !timerDb->getIntValue("WEEKDAYS")
+            && timerDb->getIntValue("_ENDTIME") > 0 && timerDb->getIntValue("_ENDTIME") <= time(0);
+         bool wasRunning = timerDb->hasCharValue("STATE", tsRunning) || isRecordingOfTimer(timerDb->getIntValue("ID"));
          bool switchedOff = !timerDb->getValue("ACTIVE")->isNull() && !timerDb->getIntValue("ACTIVE");
          const char* reason = switchedOff ? "Not recorded, the timer was switched off" : "Not recorded, the broadcast was missed";
 
