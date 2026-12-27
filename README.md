@@ -14,7 +14,7 @@ Die Originalbeschreibung steht in [README](README).
 
 | Branch | Inhalt | baut auf | passt zu epgd |
 |---|---|---|---|
-| `fix/eventid-no-writeback` | alles zusammen, so wie ich es installiere | – | `all-fixes` |
+| `all-fixes` | alles zusammen, so wie ich es installiere | – | `all-fixes` |
 | `pr/update-thread-stop` | den Update-Thread beim Beenden von VDR sauber stoppen | – | – |
 | `pr/lost-recording-trigger` | einen Aufnahmestart nicht verlieren, der während des Abgleichs der Aufnahmen kommt | – | – |
 | `fork/feature/tuner-capabilities` | die Empfangsgeräte des VDRs und ihre Kanäle in die Datenbank schreiben | – | `fork/feature/vdr-tables` |
