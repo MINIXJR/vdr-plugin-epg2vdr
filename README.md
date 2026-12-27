@@ -10,6 +10,8 @@ Die Originalbeschreibung steht in [README](README).
 
 ## Branches
 
+`fix/` (Fehlerkorrektur) und `feature/` (neue Funktion) setzen auf dem Stand von horchi auf und lassen sich ohne meine übrigen Änderungen übernehmen. Baut ein Branch auf einem anderen auf, steht das dabei. `fork/fix/` und `fork/feature/` sind für meinen Fork gedacht und brauchen meist weitere Änderungen daraus. Branches mit `pr/` stammen noch aus der Zeit vor diesem Schema.
+
 | Branch | Inhalt | baut auf | passt zu epgd |
 |---|---|---|---|
 | `fix/eventid-no-writeback` | alles zusammen, so wie ich es installiere | – | `all-fixes` |
