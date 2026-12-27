@@ -10,11 +10,13 @@ Die Originalbeschreibung steht in [README](README).
 
 ## Branches
 
+Wer alles zusammen installieren möchte, nimmt in epgd, epg2vdr und scraper2vdr den Branch `MINIXJR`. Die Anleitung steht im [Wiki](https://github.com/MINIXJR/vdr-epg-daemon/wiki/Installation).
+
 `fix/` (Fehlerkorrektur) und `feature/` (neue Funktion) setzen auf dem Stand von horchi auf und lassen sich ohne meine übrigen Änderungen übernehmen. Baut ein Branch auf einem anderen auf, steht das dabei. `fork/fix/` und `fork/feature/` sind für meinen Fork gedacht und brauchen meist weitere Änderungen daraus. Branches mit `pr/` stammen noch aus der Zeit vor diesem Schema.
 
 | Branch | Inhalt | baut auf | passt zu epgd |
 |---|---|---|---|
-| `all-fixes` | alles zusammen, so wie ich es installiere | – | `all-fixes` |
+| `MINIXJR` | alles zusammen, so wie ich es installiere | – | `MINIXJR` |
 | `pr/update-thread-stop` | den Update-Thread beim Beenden von VDR sauber stoppen | – | – |
 | `pr/lost-recording-trigger` | einen Aufnahmestart nicht verlieren, der während des Abgleichs der Aufnahmen kommt | – | – |
 | `fork/feature/tuner-capabilities` | die Empfangsgeräte des VDRs und ihre Kanäle in die Datenbank schreiben | – | `fork/feature/vdr-tables` |
