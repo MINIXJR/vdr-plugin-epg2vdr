@@ -235,7 +235,7 @@ int cUpdate::performRecordingActions(bool final)
    long minCompletePct {98};
    long minCompletePctVps {90};
    long checkLateManualTimer {yes};
-   long maxInterruption {60};              // seconds
+   long maxInterruption {0};               // seconds, 0 -> none is tolerated
 
    getParameter("epgd", "recCompleteMinPct", minCompletePct);
    getParameter("epgd", "recCompleteMinPctVps", minCompletePctVps);
@@ -314,7 +314,7 @@ int cUpdate::performRecordingActions(bool final)
                   {
                      gap = it->second;
                      recording->resumed = true;
-                     recording->interrupted = gap > maxInterruption;
+                     recording->interrupted = maxInterruption <= 0 || gap > maxInterruption;
                   }
                }
 
