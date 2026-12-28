@@ -92,6 +92,7 @@ class cRunningRecording : public cListObject
       bool cancelled {false};    // timer switched off or deleted by the user while recording
       bool timerGone {false};    // timer doesn't exist anymore at VDR
       bool doneChecked {false};  // done entry checked at the start of the recording
+      bool completeChecked {false};  // checked if already complete before VDR was stopped
 };
 
 //***************************************************************************

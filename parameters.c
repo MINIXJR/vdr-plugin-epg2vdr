@@ -64,7 +64,7 @@ cParameters::Parameter cParameters::parameters[] =
    { "epgd",     "recErrorTolerance",        ptNum,     "5",                        "^([0-9]|[1-5][0-9]|60)$", no, yes },
    { "epgd",     "recErrorCheckDays",        ptNum,     "14",                       "^[0-9]{1,3}$",         no,    yes },
    { "epgd",     "recCheckLateManualTimer",  ptBool,    "1",                        "^[01]$",               no,    yes },
-   { "epgd",     "recMaxInterruption",       ptNum,     "60",                       "^[0-9]{1,4}$",         no,    yes },   // seconds
+   { "epgd",     "recMaxInterruption",       ptNum,     "0",                        "^[0-9]{1,4}$",         no,    yes },   // seconds, 0 -> none is tolerated
 
    // --------------------------------------------
    // webif
