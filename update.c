@@ -553,6 +553,28 @@ int cUpdate::initDb()
 
    status += selectAllEvents->prepare();
 
+   // select the DVB event ids of the active events
+
+   selectDvbEvents = new cDbStatement(useeventsDb);
+
+   // select cnt_channelid, cnt_eventid, cnt_useid, cnt_starttime from useevents
+   //      where cnt_source = 'vdr'
+   //        and updflg in (.....)
+   //        and cnt_starttime > unix_timestamp() - 86400
+
+   selectDvbEvents->build("select ");
+   selectDvbEvents->bind("CHANNELID", cDBS::bndOut);
+   selectDvbEvents->bind("CNTEVENTID", cDBS::bndOut, ", ");
+   selectDvbEvents->bind("USEID", cDBS::bndOut, ", ");
+   selectDvbEvents->bind("STARTTIME", cDBS::bndOut, ", ");
+   selectDvbEvents->build(" from %s where ", useeventsDb->TableName());
+   selectDvbEvents->build("%s = 'vdr' and %s in (%s) and %s > unix_timestamp() - 86400",
+                          useeventsDb->getField("CNTSOURCE")->getDbName(),
+                          useeventsDb->getField("UPDFLG")->getDbName(), Us::getVisible(),
+                          useeventsDb->getField("STARTTIME")->getDbName());
+
+   status += selectDvbEvents->prepare();
+
    // ...
 
    // select stream, type, lang, description
@@ -800,16 +822,7 @@ int cUpdate::initDb()
 
       // register me to the vdrs table
 
-      int devCount = 0;
       char* v;
-
-      for (int i = 0; i < cDevice::NumDevices(); i++)
-      {
-         const cDevice* device = cDevice::GetDevice(i);
-
-         if (device && device->NumProvidedSystems())
-            devCount ++;
-      }
 
       asprintf(&v, "vdr %s epg2vdr %s (%s)", VDRVERSION, VERSION, VERSION_DATE);
 
@@ -821,7 +834,7 @@ int cUpdate::initDb()
       vdrDb->setValue("VERSION", v);
       vdrDb->setValue("STATE", "attached");
       vdrDb->setValue("MASTER", "n");
-      vdrDb->setValue("TUNERCOUNT", devCount);
+      vdrDb->setValue("TUNERCOUNT", getTunerCount());
       vdrDb->setValue("SHAREINWEB", Epg2VdrConfig.shareInWeb);
       vdrDb->setValue("USECOMMONRECFOLDER", Epg2VdrConfig.useCommonRecFolder);
       vdrDb->setValue("KEEPLIVETUNER", Epg2VdrConfig.keepLiveTuner);
@@ -848,6 +861,9 @@ int cUpdate::initDb()
    if (status == success)
       status += cEpg2VdrEpgHandler::getSingleton()->updateExternalIdsMap(mapDb);
 
+   if (status == success)
+      loadDvbEvents();
+
    return status;
 }
 
@@ -871,6 +887,7 @@ int cUpdate::exitDb()
    delete selectUpdEvents;           selectUpdEvents = 0;
    delete selectEventById;           selectEventById = 0;
    delete selectAllEvents;           selectAllEvents = 0;
+   delete selectDvbEvents;           selectDvbEvents = 0;
    delete selectAllChannels;         selectAllChannels = 0;
    delete selectChannelById;         selectChannelById = 0;
    delete markUnknownChannel;        markUnknownChannel = 0;
@@ -1156,6 +1173,7 @@ int cUpdate::isHandlerMaster()
 
    vdrDb->setValue("STATE", "attached");
    vdrDb->setCharValue("MASTER", flag);
+   vdrDb->setValue("TUNERCOUNT", getTunerCount());   // may be overwritten by a second VDR instance
    vdrDb->store();
 
    // set handler state
@@ -1239,7 +1257,7 @@ int cUpdate::updateChannelMap()
       group = "";
       channelListDb->clear();
 
-      for (int f = selectChannelList->find(); f; f = selectChannelList->fetch())
+      for (int f = selectChannelList->find(); f && !stopping(); f = selectChannelList->fetch())
       {
          if (channelListDb->hasCharValue("TYPE", 'G'))
          {
@@ -1256,11 +1274,14 @@ int cUpdate::updateChannelMap()
       selectChannelList->freeResult();
    }
 
+   if (stopping())                   // groups may be incomplete, sync again with the next start
+      return fail;
+
    // compare with the channelmap (a channel may have rows of several sources)
 
    mapDb->clear();
 
-   for (int f = selectChannelsOfMap->find(); f; f = selectChannelsOfMap->fetch())
+   for (int f = selectChannelsOfMap->find(); f && !stopping(); f = selectChannelsOfMap->fetch())
    {
       auto it = vdrChannels.find(mapDb->getStrValue("CHANNELID"));
 
@@ -1276,6 +1297,9 @@ int cUpdate::updateChannelMap()
 
    for (const auto& id : changed)
    {
+      if (stopping())
+         break;
+
       const VdrChannel& ch = vdrChannels[id];
 
       tell(1, "Channelmap: Update '%s' to name '%s', group '%s'", id.c_str(), ch.name.c_str(), ch.group.c_str());
@@ -1287,6 +1311,9 @@ int cUpdate::updateChannelMap()
       updateChannelOfMap->execute();
       updateChannelOfMap->freeResult();
    }
+
+   if (stopping())
+      return fail;
 
    channelMapSynced = yes;
    channelMapSyncAt = time(0);
@@ -1395,6 +1422,25 @@ int cUpdate::updateConflictAccess()
    conflictAccessMissing = isEmpty(url);
 
    return done;
+}
+
+// ***************************************************************************
+// Get Tuner Count
+// ***************************************************************************
+
+int cUpdate::getTunerCount()
+{
+   int count {0};
+
+   for (int i = 0; i < cDevice::NumDevices(); i++)
+   {
+      const cDevice* device = cDevice::GetDevice(i);
+
+      if (device && device->NumProvidedSystems())
+         count++;
+   }
+
+   return count;
 }
 
 // ***************************************************************************
@@ -2409,6 +2455,7 @@ int cUpdate::refreshEpg(const char* forChannelId, int maxTries)
    }
 
    select->freeResult();
+   loadDvbEvents();
 
    if (timerChanges)
    {
@@ -2440,6 +2487,43 @@ int cUpdate::refreshEpg(const char* forChannelId, int maxTries)
       connection->showStat("refresh");
 
    return dbConnected(yes) ? success : fail;
+}
+
+//***************************************************************************
+// Load DVB Events
+//   - DVB event ids of the merged events, used by the handler to assign
+//     the EIT events (running status, VPS)
+//   - load always all, the refresh gets only the changes (even after restart)
+//***************************************************************************
+
+int cUpdate::loadDvbEvents()
+{
+   int count = 0;
+   cEpg2VdrEpgHandler::DvbEvents events;
+
+   if (!dbConnected())
+      return fail;
+
+   useeventsDb->clear();
+
+   for (int f = selectDvbEvents->find(); f; f = selectDvbEvents->fetch())
+   {
+      auto& event = events[useeventsDb->getStrValue("CHANNELID")][(tEventID)useeventsDb->getBigintValue("CNTEVENTID")];
+
+      event.useId = useeventsDb->getIntValue("USEID");
+      event.startTime = useeventsDb->getIntValue("STARTTIME");
+      count++;
+   }
+
+   selectDvbEvents->freeResult();
+
+   if (!dbConnected())           // incomplete, keep the last one
+      return fail;
+
+   cEpg2VdrEpgHandler::getSingleton()->setDvbEvents(events);
+   tell(2, "Loaded %d DVB event ids", count);
+
+   return success;
 }
 
 //***************************************************************************

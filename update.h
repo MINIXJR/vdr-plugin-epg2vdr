@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include <map>
 #include <set>
 #include <mysql.h>
 #include <atomic>
@@ -86,7 +87,8 @@ class cRunningRecording : public cListObject
       time_t recStart {0};  // time the recording actually started
       bool manual {false};  // timer not created by a search timer
       bool vps {false};
-      bool interrupted {false};  // resumed after VDR was stopped, has a gap
+      bool resumed {false};      // resumed after VDR was stopped, has a gap
+      bool interrupted {false};  // resumed and the gap is longer than tolerated (recMaxInterruption)
       bool cancelled {false};    // timer switched off or deleted by the user while recording
       bool timerGone {false};    // timer doesn't exist anymore at VDR
       bool doneChecked {false};  // done entry checked at the start of the recording
@@ -244,6 +246,7 @@ class cUpdate : public cThread, public cStatus, public cParameters
       bool updateChannel(cChannel* channel, const cChannel* by, const std::string& data);
       int backupChannels(cChannels* channels);
 #endif
+      int getTunerCount();
       void updateVdrData();
       int updateVdrOptions();
       int dbConnected(int force = no)
@@ -253,6 +256,7 @@ class cUpdate : public cThread, public cStatus, public cParameters
       void setStep(const char* name);
 
       int refreshEpg(const char* channelid = 0, int maxTries = 5);
+      int loadDvbEvents();
       cEvent* createEventFromRow(const cDbRow* row);
       int lookupVdrEventOf(int eId, const char* cId);
       void persistFullReload();
@@ -397,6 +401,7 @@ class cUpdate : public cThread, public cStatus, public cParameters
       cDbStatement* selectAllImages {};
       cDbStatement* selectUpdEvents {};
       cDbStatement* selectAllEvents {};
+      cDbStatement* selectDvbEvents {};
       cDbStatement* selectEventById {};
       cDbStatement* selectAllChannels {};
       cDbStatement* selectChannelById {};
@@ -440,7 +445,7 @@ class cUpdate : public cThread, public cStatus, public cParameters
       std::queue<std::string> pendingNewRecordings;        // recordings to store details (obsolete if pendingRecordingActions implemented finally)
       std::queue<RecordingAction> pendingRecordingActions; // recordings actions (start/stop)
       std::set<std::string> startedRecordings;             // directories of all recordings started since VDR is running
-      std::set<std::string> resumedRecordings;             // directories of recordings resumed after a stop of VDR
+      std::map<std::string,int> resumedRecordings;         // directories of recordings resumed after a stop of VDR -> length of the gap [s]
       std::set<std::string> judgedRecordings;              // directories of recordings already judged, used only by our thread
       cMutex pendingRecMutex;
 
