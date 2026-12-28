@@ -1118,11 +1118,15 @@ int cUpdate::recordingChanged()
          {
             tell(1, "Found timer %ld", timerDb->getIntValue("ID"));
 
-            // finished already before VDR was stopped -> the gap is behind the required length
+            // finished already before VDR was stopped -> the gap is behind the required length. Check it
+            //   only once after the resume. epgd also sets timers to finished if their end is over
+            //   ('cleanuped'), e.g. of a VPS broadcast which takes longer, this says nothing about the length
 
-            if (rr->interrupted && !rr->finished)
+            if (rr->interrupted && !rr->finished && !rr->completeChecked)
             {
-               bool wasComplete = timerDb->hasCharValue("STATE", tsFinished);
+               bool wasComplete = timerDb->hasCharValue("STATE", tsFinished) && !timerDb->hasValue("INFO", "cleanuped");
+
+               rr->completeChecked = true;
 
                if (!wasComplete && rr->doneid != na)
                {

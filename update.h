@@ -84,6 +84,7 @@ class cRunningRecording : public cListObject
       bool vps {false};
       bool resumed {false};      // resumed after VDR was stopped, has a gap
       bool interrupted {false};  // resumed and the gap is longer than tolerated (recMaxInterruption)
+      bool completeChecked {false};  // checked if already complete before VDR was stopped
 };
 
 //***************************************************************************
