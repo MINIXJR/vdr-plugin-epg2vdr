@@ -7,6 +7,9 @@
 
 #pragma once
 
+#include <map>
+#include <string>
+
 #include <libsi/descriptor.h>
 
 #include "lib/vdrlocks.h"
@@ -1129,6 +1132,9 @@ class cEpg2VdrEpgHandler : public cEpgHandler
             event = findEventByTime(Schedule, EitEvent);
          }
 
+         if (TableID == 0x4E)
+            updateVpsStart(Schedule, event, EitEvent);
+
          if (!event)
             return false;
 
@@ -1334,6 +1340,17 @@ class cEpg2VdrEpgHandler : public cEpgHandler
          dvbEvents.swap(events);
       }
 
+      //***************************************************************************
+      // Was On Air
+      //   - false if the event was announced by us but the station never started it
+      //***************************************************************************
+
+      bool wasOnAir(tEventID eventId)
+      {
+         cMutexLock lock(&notOnAirMutex);
+         return !notOnAir.count(eventId);
+      }
+
       static cEpg2VdrEpgHandler* getSingleton()
       {
          if (!singleton)
@@ -1343,6 +1360,122 @@ class cEpg2VdrEpgHandler : public cEpgHandler
       }
 
    private:
+
+      typedef std::pair<std::string,int> NotOnAir;    // channel id, DVB event id
+
+      void setNotOnAir(tEventID eventId, const NotOnAir& dvbEvent)
+      {
+         cMutexLock lock(&notOnAirMutex);
+         notOnAir[eventId] = dvbEvent;
+      }
+
+      //***************************************************************************
+      // VPS Start, the event which is announced by us
+      //***************************************************************************
+
+      struct VpsStart
+      {
+         time_t lastRunning {0};   // last time the station transmitted 'running' for any event
+         tEventID eventId {0};     // event announced by us, 0 if none
+         int dvbId {0};            // its DVB event id, the event may get another id by the update
+         time_t endTime {0};       // its end as transmitted by the station
+         int missed {0};           // number of present/following events of the channel since it was seen
+      };
+
+      static constexpr int vpsStatusTimeout {10 * 60};  // seconds, the station has to transmit 'running' within this time
+      static constexpr int vpsMaxMissed {10};           // about 10 seconds (two events every two seconds)
+
+      //***************************************************************************
+      // Update VPS Start
+      //   - some stations don't announce the start of an event ('starts in a few
+      //     seconds'), the status changes to 'running' when it's already on air and
+      //     the start of the recording is missing. So we announce it 'VPS margin'
+      //     (recording setup) before the start, VDR tunes to the channel at this time
+      //   - only if the station transmits the status 'running', otherwise nothing
+      //     would stop the recording
+      //   - withdrawn if the event disappears from present/following or didn't run
+      //     until its end, 'undefined' because a later start has to be recorded
+      //   - called for present/following with write lock on the schedules
+      //***************************************************************************
+
+      void updateVpsStart(cSchedule* schedule, cEvent* event, const SI::EIT::Event* EitEvent)
+      {
+         VpsStart& vps = vpsStarts[(const char*)schedule->ChannelID().ToString()];
+         const int status = EitEvent->getRunningStatus();
+         const time_t startTime = EitEvent->getStartTime();
+         const time_t now = time(0);
+         const NotOnAir dvbEvent {(const char*)schedule->ChannelID().ToString(), EitEvent->getEventId()};
+
+         if (status == SI::RunningStatusRunning)
+            vps.lastRunning = now;
+
+         if (status >= SI::RunningStatusPausing && status <= SI::RunningStatusRunning)
+         {
+            cMutexLock lock(&notOnAirMutex);
+
+            for (auto it = notOnAir.begin(); it != notOnAir.end(); )
+            {
+               if (it->second == dvbEvent || (event && it->first == event->EventID()))
+                  it = notOnAir.erase(it);
+               else
+                  ++it;
+            }
+         }
+
+         if (vps.eventId)
+         {
+            if (event && (event->EventID() == vps.eventId || EitEvent->getEventId() == vps.dvbId))
+            {
+               if (event->EventID() != vps.eventId && status <= SI::RunningStatusStartsInAFewSeconds)
+                  setNotOnAir(event->EventID(), dvbEvent);
+
+               vps.eventId = event->EventID();
+               vps.missed = 0;
+               vps.endTime = startTime + EitEvent->getDuration();
+
+               if (status >= SI::RunningStatusStartsInAFewSeconds && status <= SI::RunningStatusRunning)
+                  vps.eventId = 0;                 // now the station controls it
+               else if (event->RunningStatus() == SI::RunningStatusUndefined && now < vps.endTime)
+                  schedule->SetRunningStatus(event, SI::RunningStatusStartsInAFewSeconds);  // replaced by the update
+            }
+            else
+               vps.missed++;
+
+            if (vps.eventId && (vps.missed > vpsMaxMissed || now >= vps.endTime))
+            {
+#if APIVERSNUM > 20501
+               cEvent* announced = const_cast<cEvent*>(schedule->GetEventById(vps.eventId));
+#else
+               cEvent* announced = const_cast<cEvent*>(schedule->GetEvent(vps.eventId));
+#endif
+               if (announced && announced->RunningStatus() == SI::RunningStatusStartsInAFewSeconds)
+               {
+                  tell(1, "Handler: VPS, event %u '%s' didn't start, %s", announced->EventID(), announced->Title(),
+                       vps.missed > vpsMaxMissed ? "not transmitted by the station anymore" : "end reached");
+                  schedule->SetRunningStatus(announced, SI::RunningStatusUndefined);
+               }
+
+               vps.eventId = 0;
+            }
+         }
+
+         if (!vps.eventId && event && event->HasTimer() && event->Vps()
+             && event->RunningStatus() == SI::RunningStatusUndefined && status <= SI::RunningStatusNotRunning
+             && now < startTime && now >= startTime - Setup.VpsMargin
+             && now - vps.lastRunning <= vpsStatusTimeout)
+         {
+            tell(1, "Handler: VPS, announce event %u '%s' %ld seconds before its start",
+                 event->EventID(), event->Title(), (long)(startTime - now));
+
+            vps.eventId = event->EventID();
+            vps.dvbId = EitEvent->getEventId();
+            vps.endTime = startTime + EitEvent->getDuration();
+            vps.missed = 0;
+
+            setNotOnAir(event->EventID(), dvbEvent);
+            schedule->SetRunningStatus(event, SI::RunningStatusStartsInAFewSeconds);
+         }
+      }
 
       //***************************************************************************
       // VPS Time Of EIT Event (PDC descriptor), 0 if not available
@@ -1511,6 +1644,9 @@ class cEpg2VdrEpgHandler : public cEpgHandler
       cMutexTry handlerMutex;
       DvbEvents dvbEvents;
       cMutex dvbEventsMutex;
+      std::map<std::string,VpsStart> vpsStarts;   // by channel id, protected by the write lock on the schedules
+      std::map<tEventID,NotOnAir> notOnAir;       // events announced by us which haven't been running yet
+      cMutex notOnAirMutex;
 
       static cEpg2VdrEpgHandler* singleton;
 };

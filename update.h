@@ -61,7 +61,10 @@ class cRunningRecording : public cListObject
          file = notNull(t->File());
          recStart = time(0);
          if (t->Event())
+         {
+            eventId = t->Event()->EventID();
             vps = t->HasFlags(tfVps) && t->Event()->Vps();
+         }
       }
 
       ~cRunningRecording()
@@ -87,6 +90,7 @@ class cRunningRecording : public cListObject
       time_t recStart {0};  // time the recording actually started
       bool manual {false};  // timer not created by a search timer
       bool vps {false};
+      tEventID eventId {0};  // event of the timer at the start of the recording
       bool resumed {false};      // resumed after VDR was stopped, has a gap
       bool interrupted {false};  // resumed and the gap is longer than tolerated (recMaxInterruption)
       bool cancelled {false};    // timer switched off or deleted by the user while recording
