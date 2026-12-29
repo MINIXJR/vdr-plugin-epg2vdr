@@ -93,12 +93,15 @@ VPS:
 
   - Set VPS for the timer or the search timer, or enable it per channel in the
     channelmap of epgd (>= 1.4.40) as default for new timers
-  - The timer starts at the VPS time, the margins of the VDR are not used
+  - The timer is controlled by the running status, the start and stop margins of the VDR are not used
   - As long as the event has no VPS time the timer is a normal one (with margins),
     it is switched to VPS automatically as soon as the VPS time is available
     (not for repeating timers)
   - The VDR has to receive the channel before the start, see 'VPS margin' in the
     recording setup of the VDR. The option 'Use VPS' there isn't needed.
+  - The recording starts 'VPS margin' (recording setup of the VDR) before the start transmitted
+    by the station, or earlier if the station announces the event earlier. Otherwise the start would
+    be missing if a station doesn't announce it. This needs a station which transmits the running status
   - If the station doesn't transmit the running status a VPS timer does NOT record!
     Changes of the running status are logged (log level 1) for events with a timer:
       VPS, running status of event ... changed from 0 to 4 (dvb event ..., found by id)

@@ -14,6 +14,7 @@
 
 #include "update.h"
 #include "ttools.h"
+#include "handler.h"
 
 #if defined (APIVERSNUM) && APIVERSNUM < 20304
 #  error "VDR-2.3.4 API version or greater is required!"
@@ -307,6 +308,11 @@ int cUpdate::performRecordingActions(bool final)
                      gap = it->second;
                      recording->resumed = true;
                      recording->interrupted = gap > maxInterruption;
+
+                     // the event isn't on air yet (see handler), nothing is missing
+
+                     if (recording->vps && !cEpg2VdrEpgHandler::getSingleton()->wasOnAir(recording->eventId))
+                        recording->interrupted = false;
                   }
                }
 
@@ -376,6 +382,13 @@ int cUpdate::performRecordingActions(bool final)
 
             lengthReached = recFraction >= (rr->vps ? minCompletePctVps : minCompletePct);
 
+            // announced by us but not started by the station -> another broadcast was recorded
+
+            const bool notOnAir = rr->vps && !cEpg2VdrEpgHandler::getSingleton()->wasOnAir(rr->eventId);
+
+            if (notOnAir)
+               lengthReached = false;
+
             // interrupted by a stop of VDR for longer than tolerated -> not complete, regardless of the length
 
             complete = lengthReached && !rr->interrupted;
@@ -404,6 +417,8 @@ int cUpdate::performRecordingActions(bool final)
                   reason = ", interrupted by a stop of VDR";
                else if (!complete && exiting && time(0) < rr->stopTime)
                   reason = ", VDR stopped";
+               else if (notOnAir)
+                  reason = ", not started by the station";
                else if (startedLate)
                   reason = ", started late";
 
