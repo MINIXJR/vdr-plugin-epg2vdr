@@ -334,6 +334,7 @@ class cUpdate : public cThread, public cStatus, public cParameters
       time_t nextEpgdUpdateAt {0};
       time_t lastUpdateAt {0};
       time_t lastEventsUpdateAt {0};
+      time_t epgLoadedAt {0};                 // all changes until then are loaded by refreshEpg(), not persistent
       time_t lastRecordingDeleteAt {0};
       bool conflictAccessMissing {false};
       int lastRecordingCount {0};

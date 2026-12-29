@@ -814,6 +814,7 @@ int cUpdate::initDb()
 
          lastUpdateAt = vdrDb->getIntValue("LastUpdate");
          lastEventsUpdateAt = lastUpdateAt;
+         epgLoadedAt = 0;
          getParameter("uuid", "lastEventsUpdateAt", lastEventsUpdateAt);
 
          strftime(buf, 50, "%d.%m.%y %H:%M:%S", localtime(&lastUpdateAt));
@@ -1999,11 +2000,11 @@ void cUpdate::Action()
 
          for (const auto& id : ids)
          {
-            if (stopping())
+            if (fullreload || stopping())
                break;
 
-            if (!fullreload && dbConnected())
-               refreshEpg(id.c_str());
+            if (!dbConnected() || refreshEpg(id.c_str()) != success)
+               addedChannels.push_back(id);          // try again with the next loop
          }
       }
 
@@ -2033,9 +2034,11 @@ void cUpdate::Action()
          if (refreshEpg() != success)
             continue;
 
-         lastEventsUpdateAt = time(0);
-         setParameter("uuid", "lastEventsUpdateAt", lastEventsUpdateAt);
+         // first the file, a crash in between only leads to loading the changes again
+
          cSchedules::Cleanup(true);   // force VDR to store of epg.data to filesystem
+         lastEventsUpdateAt = epgLoadedAt;
+         setParameter("uuid", "lastEventsUpdateAt", lastEventsUpdateAt);
 
          if (mainActPending)
          {
@@ -2165,6 +2168,7 @@ void clearEpg()
 
 void cUpdate::persistFullReload()
 {
+   epgLoadedAt = 0;
    setParameter("uuid", "lastEventsUpdateAt", 0L);
 
    vdrDb->clear();
@@ -2190,6 +2194,8 @@ int cUpdate::refreshEpg(const char* forChannelId, int maxTries)
    int total = 0;
    int dels = 0;
    int channels = 0;
+   int aborted = no;
+   time_t startedAt = time(0);
    uint64_t start = cTimeMs::Now();
    cDbStatement* select = 0;
 
@@ -2199,6 +2205,12 @@ int cUpdate::refreshEpg(const char* forChannelId, int maxTries)
    // lookback ...
 
    getParameter("uuid", "lastEventsUpdateAt", lastEventsUpdateAt);
+
+   // changes already loaded prior to the timer jobs? They are not stored to the parameter since VDR may
+   //   not have written them to its epg.data yet
+
+   if (epgLoadedAt > lastEventsUpdateAt)
+      lastEventsUpdateAt = epgLoadedAt;
 
    // full reload?
 
@@ -2450,6 +2462,7 @@ int cUpdate::refreshEpg(const char* forChannelId, int maxTries)
       if (!applied)
       {
          tell(3, "Warning: Aborting refresh after %d tries", tries);
+         aborted = yes;
          break;
       }
    }
@@ -2486,7 +2499,17 @@ int cUpdate::refreshEpg(const char* forChannelId, int maxTries)
    if (Epg2VdrConfig.loglevel >= 5)
       connection->showStat("refresh");
 
-   return dbConnected(yes) ? success : fail;
+   // not all channels are done (no lock), load the changes again with the next refresh
+
+   if (aborted || !dbConnected(yes))
+      return fail;
+
+   // changes stored while we were loading belong to the next refresh -> take the start time
+
+   if (!forChannelId)
+      epgLoadedAt = startedAt - 1;
+
+   return success;
 }
 
 //***************************************************************************
