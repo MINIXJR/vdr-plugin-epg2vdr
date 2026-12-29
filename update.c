@@ -2028,6 +2028,25 @@ void cUpdate::persistFullReload()
 }
 
 //***************************************************************************
+// Keep Attached
+//  - epgd takes a VDR which is silent for more than 5 minutes as crashed, therefore
+//    call it (without holding a VDR lock) in the loops which may take longer
+//***************************************************************************
+
+void cUpdate::keepAttached()
+{
+   if (lastKeepAttachedAt + tmeSecondsPerMinute > time(0) || !dbConnected())
+      return;
+
+   lastKeepAttachedAt = time(0);
+
+   // only these fields, vdrDb->update() would write back all of them (e.g. settings changed by the webif meanwhile)
+
+   connection->query("update vdrs set state = 'attached', updsp = %ld where uuid = '%s'",
+                     (long)time(0), Epg2VdrConfig.uuid);
+}
+
+//***************************************************************************
 // Refresh Epg
 //***************************************************************************
 
@@ -2097,6 +2116,7 @@ int cUpdate::refreshEpg(const char* forChannelId, int maxTries)
       tChannelID channelId = tChannelID::FromString(mapDb->getStrValue("ChannelId"));
       std::vector<EventUpdate> updates;
 
+      keepAttached();
       channels++;
 
       // #0 channel known by this VDR? (short channels lock)
@@ -2542,6 +2562,7 @@ int cUpdate::storePicturesToFs()
       int forceLink = no;
       int size = imageSize.getIntValue();
 
+      keepAttached();
       asprintf(&destfile, "%s/images/%s", epgimagedir, imageNameFs);
 
       // check target ... image changed?

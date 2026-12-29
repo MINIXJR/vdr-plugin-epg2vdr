@@ -244,6 +244,7 @@ class cUpdate : public cThread, public cStatus, public cParameters
       cEvent* createEventFromRow(const cDbRow* row);
       int lookupVdrEventOf(int eId, const char* cId);
       void persistFullReload();
+      void keepAttached();
       int storePicturesToFs();
       int cleanupPictures();
       int getOsd2WebPort();
@@ -289,6 +290,7 @@ class cUpdate : public cThread, public cStatus, public cParameters
       time_t nextEpgdUpdateAt {0};
       time_t lastUpdateAt {0};
       time_t lastEventsUpdateAt {0};
+      time_t lastKeepAttachedAt {0};
       time_t lastRecordingDeleteAt {0};
       int lastRecordingCount {0};
       char* epgimagedir {};
