@@ -228,11 +228,17 @@ class cEpgHandlerInstance
 
          // update events set delflg = ?, updsp = ?
          //   where channelid = ? and source = ?
-         //      and starttime+duration > ?
+         //      and starttime+duration div 2 >= ?
          //      and starttime < ?
+         //      and starttime+duration div 2 < ?
          //      and (tableid > ? or (tableid = ? and version <> ?))
 
-         endTime = new cDbValue("starttime+duration", cDBS::ffInt, 10);
+         // Each event is judged by the section its middle belongs to. If a start time moves by some
+         //   seconds the new section of the previous event overlaps the old entry of the next one, it
+         //   would be deleted until its own section arrives. epgd would remove its timer meanwhile
+
+         segmentStart = new cDbValue("starttime+duration div 2", cDBS::ffInt, 10);
+         segmentEnd = new cDbValue("starttime+duration div 2", cDBS::ffInt, 10);
          updateDelFlg = new cDbStatement(eventsDb);
 
          updateDelFlg->build("update %s set ", eventsDb->TableName());
@@ -242,8 +248,9 @@ class cEpgHandlerInstance
          updateDelFlg->build(" where ");
          updateDelFlg->bind("ChannelId", cDBS::bndIn | cDBS::bndSet);
          updateDelFlg->bind("Source", cDBS::bndIn | cDBS::bndSet, " and ");
-         updateDelFlg->bindCmp(0, endTime, ">" , " and ");
+         updateDelFlg->bindCmp(0, segmentStart, ">=" , " and ");
          updateDelFlg->bindCmp(0, "StartTime", 0, "<" ,  " and ");
+         updateDelFlg->bindCmp(0, segmentEnd, "<" , " and ");
          updateDelFlg->bindCmp(0, "TableId",   0, ">" ,  " and (");
          updateDelFlg->bindCmp(0, "TableId",   0, "=" ,  " or (");
          updateDelFlg->bindCmp(0, "Version",   0, "<>" , " and ");
@@ -260,8 +267,9 @@ class cEpgHandlerInstance
          selectDelFlg->build(" from %s where ", eventsDb->TableName());
          selectDelFlg->bind("ChannelId", cDBS::bndIn | cDBS::bndSet);
          selectDelFlg->bind("Source", cDBS::bndIn | cDBS::bndSet, " and ");
-         selectDelFlg->bindCmp(0, endTime, ">" , " and ");
+         selectDelFlg->bindCmp(0, segmentStart, ">=" , " and ");
          selectDelFlg->bindCmp(0, "StartTime", 0, "<" ,  " and ");
+         selectDelFlg->bindCmp(0, segmentEnd, "<" , " and ");
          selectDelFlg->bindCmp(0, "TableId",   0, ">" ,  " and (");
          selectDelFlg->bindCmp(0, "TableId",   0, "=" ,  " or (");
          selectDelFlg->bindCmp(0, "Version",   0, "<>" , " and ");
@@ -296,7 +304,8 @@ class cEpgHandlerInstance
 
          if (connection)
          {
-            delete endTime;       endTime = 0;
+            delete segmentStart;  segmentStart = 0;
+            delete segmentEnd;    segmentEnd = 0;
             delete updateDelFlg;  updateDelFlg = 0;
             delete selectDelFlg;  selectDelFlg = 0;
             delete delCompOf;     delCompOf = 0;
@@ -904,7 +913,8 @@ class cEpgHandlerInstance
          eventsDb->setValue("StartTime", SegmentEnd);
          eventsDb->setValue("TableId", TableID);
          eventsDb->setValue("Version", Version);
-         endTime->setValue(SegmentStart);
+         segmentStart->setValue(SegmentStart);
+         segmentEnd->setValue(SegmentEnd);
 
          // remove segment from cache
 
@@ -1041,7 +1051,8 @@ class cEpgHandlerInstance
       long epgRulesVersion {na};
       cDbStatement* selectRules {};
 
-      cDbValue* endTime {};
+      cDbValue* segmentStart {};
+      cDbValue* segmentEnd {};
       cDbStatement* updateDelFlg {};
       cDbStatement* selectDelFlg {};
       cDbStatement* delCompOf {};
