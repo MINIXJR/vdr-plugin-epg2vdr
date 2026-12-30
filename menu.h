@@ -78,6 +78,8 @@ class cMenuDb : public cParameters
       int createTimer(cDbRow* timerRow, const char* destUuid, int type = ttRecord);
       int modifyTimer(cDbRow* timerRow, const char* destUuid, char destType);
       int deleteTimer(long timerid);
+      long confirmDeleteDone(long timerid);
+      bool isDoneOfOtherTimer(long doneid, long timerid);
 
       //
 

@@ -142,6 +142,9 @@ msgstr "Protokollierungsstufe"
 msgid "EPG2VDR Waiting on epgd"
 msgstr "EPG2VDR wartet auf EPGD"
 
+msgid "Delete from timer journal too?"
+msgstr "Auch aus der Timerhistorie löschen?"
+
 msgid "Timer not found, maybe deleted from other user"
 msgstr "Timer nicht gefunden, evtl. von anderem Benutzer gelöscht"
 
