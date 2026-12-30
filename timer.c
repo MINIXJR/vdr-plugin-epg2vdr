@@ -865,6 +865,11 @@ int cUpdate::updateTimerDone(int timerid, int doneid, char state, const char* in
       if (timerDoneDb->hasCharValue("STATE", tdsTimerDeleted) && state == tdsTimerRejected)
          return done;
 
+      // a finished recording stays 'R'ecorded, with VPS the timer can be deleted after it but before its planned end
+
+      if (timerDoneDb->hasCharValue("STATE", tdsRecordingDone) && state == tdsTimerDeleted)
+         return done;
+
       timerDoneDb->setValue("TIMERID", timerid);
       timerDoneDb->setCharValue("STATE", state);
 
@@ -872,6 +877,10 @@ int cUpdate::updateTimerDone(int timerid, int doneid, char state, const char* in
          timerDoneDb->setValue("INFO", info);
 
       timerDoneDb->update();
+   }
+   else if (state == tdsTimerDeleted)
+   {
+      tell(1, "Info: Id (%d) in timersdone for timer (%d) was deleted too", doneid, timerid);
    }
    else
    {
