@@ -984,11 +984,69 @@ int cMenuDb::createTimer(cDbRow* timerRow, const char* destUuid, int type, long*
 }
 
 //***************************************************************************
+// Is Done Of Other Timer
+//    - is there an other active timer with this journal entry, e.g. since it was moved to an other VDR
+//***************************************************************************
+
+bool cMenuDb::isDoneOfOtherTimer(long doneid, long timerid)
+{
+   int count {0};
+
+   int status = timerDb->countWhere(cString::sprintf("doneid = %ld and id <> %ld and ifnull(state,'%c') in ('%c','%c','%c') "
+                                                     "and ifnull(action,'%c') not in ('%c','%c')", doneid, timerid,
+                                                     tsUnknown, tsUnknown, tsPending, tsRunning,
+                                                     taAssumed, taDelete, taReject), count);
+
+   return status != success || count > 0;
+}
+
+//***************************************************************************
+// Confirm Delete Done
+//    - ask whether to delete the timer from the journal (timersdone) too. The entry of a deleted timer
+//      blocks the search timers for this broadcast and its repeats. Without it they may plan the repeats
+//      again, but this broadcast only after the deleted timer was removed from the table (2 days)
+//    - not asked if the recording is done or if the entry is still needed by an other timer
+//    - returns the ID of the entry to be deleted, 0 if it should be kept
+//***************************************************************************
+
+long cMenuDb::confirmDeleteDone(long timerid)
+{
+   long doneid {0};
+
+   timerDb->clear();
+   timerDb->setValue("ID", timerid);
+
+   if (selectTimerById->find())
+      doneid = timerDb->getIntValue("DONEID");
+
+   selectTimerById->freeResult();
+
+   if (doneid <= 0)
+      return 0;
+
+   timerDoneDb->clear();
+   timerDoneDb->setValue("ID", doneid);
+
+   const bool deletable = timerDoneDb->find() && !timerDoneDb->hasCharValue("STATE", tdsRecordingDone);
+
+   timerDoneDb->reset();
+
+   if (!deletable || isDoneOfOtherTimer(doneid, timerid))
+      return 0;
+
+   return Interface->Confirm(tr("Delete from timer journal too?")) ? doneid : 0;
+}
+
+//***************************************************************************
 // Delete Timer
 //***************************************************************************
 
 int cMenuDb::deleteTimer(long timerid)
 {
+   long doneid = confirmDeleteDone(timerid);
+
+   // read it (again), the timer may have changed while the user was asked
+
    timerDb->clear();
    timerDb->setValue("ID", timerid);
 
@@ -1003,9 +1061,23 @@ int cMenuDb::deleteTimer(long timerid)
 
    selectTimerById->freeResult();
 
+   if (doneid > 0 && (timerDb->getIntValue("DONEID") != doneid || isDoneOfOtherTimer(doneid, timerid)))
+      doneid = 0;
+
+   if (doneid > 0)
+      timerDb->getValue("DONEID")->setNull();
+
    timerDb->setCharValue("ACTION", taDelete);
    timerDb->setValue("SOURCE", Epg2VdrConfig.uuid);
-   timerDb->update();
+
+   const int status = timerDb->update();
+
+   // the journal entry last and not if the recording was finished meanwhile
+
+   if (doneid > 0 && status == success &&
+       timerDoneDb->deleteWhere("id = %ld and state <> '%c'", doneid, tdsRecordingDone) == success &&
+       mysql_affected_rows(connection->getMySql()) > 0)
+      tell(0, "Deleted entry (%ld) of timer (%ld) from the timer journal", doneid, timerid);
 
    tell(0, "Created delete request for timer (%ld)", timerid);
 

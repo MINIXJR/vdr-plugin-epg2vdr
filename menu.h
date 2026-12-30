@@ -86,6 +86,8 @@ class cMenuDb : public cParameters
       int confirmDeleteTimer(cEpgTimer* timer);
       cEpgTimer* loadTimer(long timerid);
       bool askForConflict(long timerid);
+      long confirmDeleteDone(long timerid);
+      bool isDoneOfOtherTimer(long doneid, long timerid);
 
       //
 

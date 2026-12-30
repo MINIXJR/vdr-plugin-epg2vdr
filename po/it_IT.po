@@ -159,6 +159,9 @@ msgstr "xxx #AS# "
 msgid "EPG2VDR Waiting on epgd"
 msgstr ""
 
+msgid "Delete from timer journal too?"
+msgstr ""
+
 msgid "Timer not found, maybe deleted from other user"
 msgstr ""
 
