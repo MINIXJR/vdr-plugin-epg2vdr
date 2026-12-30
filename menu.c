@@ -1003,8 +1003,7 @@ bool cMenuDb::isDoneOfOtherTimer(long doneid, long timerid)
 //***************************************************************************
 // Confirm Delete Done
 //    - ask whether to delete the timer from the journal (timersdone) too. The entry of a deleted timer
-//      blocks the search timers for this broadcast and its repeats. Without it they may plan the repeats
-//      again, but this broadcast only after the deleted timer was removed from the table (2 days)
+//      blocks the search timers for this broadcast and its repeats, without it they may plan them again
 //    - not asked if the recording is done or if the entry is still needed by an other timer
 //    - returns the ID of the entry to be deleted, 0 if it should be kept
 //***************************************************************************
@@ -1064,8 +1063,7 @@ int cMenuDb::deleteTimer(long timerid)
    if (doneid > 0 && (timerDb->getIntValue("DONEID") != doneid || isDoneOfOtherTimer(doneid, timerid)))
       doneid = 0;
 
-   if (doneid > 0)
-      timerDb->getValue("DONEID")->setNull();
+   // keep the DONEID, by the missing entry epgd detects that the broadcast is released for the search timers
 
    timerDb->setCharValue("ACTION", taDelete);
    timerDb->setValue("SOURCE", Epg2VdrConfig.uuid);
