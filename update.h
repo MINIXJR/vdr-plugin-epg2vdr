@@ -351,6 +351,8 @@ class cUpdate : public cThread, public cStatus, public cParameters
       cCondVar waitCondition;
       cMutex mutex;
       int fullreload {no};
+      std::set<int> missingEventJobs;           // timer jobs waiting for the full reload since their event is missing
+      std::set<int> reloadedJobs;               //   -> all events are loaded, last try
       std::vector<std::string> addedChannels;   // added by the channellist, EPG not loaded yet
       char imageExtension[3+TB] {};
 

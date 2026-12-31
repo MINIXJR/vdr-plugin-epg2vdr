@@ -2039,6 +2039,7 @@ void cUpdate::Action()
       if (dbConnected(yes) && (mainActPending || eventsPending))
       {
          time_t lastUpdateStartAt = time(0);
+         const int reloading = fullreload;       // may be changed by other threads during the refresh
 
          tell(mainActPending ? 0 : 2, "--- EPG '%s' started ---", fullreload ? "full-reload" : mainActPending ? "update" : "refresh");
 
@@ -2098,6 +2099,21 @@ void cUpdate::Action()
          mainActPending = no;
          eventsPending = no;
          fullreload = no;
+
+         if (reloading && !missingEventJobs.empty())
+         {
+            // now all events are loaded, repeat the timer jobs which were waiting for their event
+
+            reloadedJobs.swap(missingEventJobs);
+            missingEventJobs.clear();
+            timerJobsUpdateTriggered = yes;      // reset by performTimerJobs(), otherwise try again with the next loop
+
+            if (dbConnected() && !stopping() && !ShutdownHandler.DoExit())
+            {
+               setStep("timer jobs (after reload)");
+               performTimerJobs();
+            }
+         }
       }
    }
 
