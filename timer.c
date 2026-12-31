@@ -305,6 +305,7 @@ int cUpdate::performTimerJobs()
          selectPendingTimerActions->freeResult();
          tell(1, ".. nothing to do");
          timerJobsUpdateTriggered = no;
+         reloadedJobs.clear();
          return done;
       }
 
@@ -466,6 +467,25 @@ int cUpdate::performTimerJobs()
             {
                const cChannel* channel = channels->GetByChannelID(channelId);
 
+               if (!reloadedJobs.count(timerid))
+               {
+                  // the EPG of VDR may be incomplete, keep the request, load all events and try it once more
+
+                  tell(0, "Info: Timer (%d), missing event '%ld' on channel '%s' (%s), trigger EPG full-reload and try again",
+                       timerid, eventid, channel ? channel->Name() : "", timerDb->getStrValue("CHANNELID"));
+
+                  missingEventJobs.insert(timerid);
+
+                  // set the trigger directly, triggerEpgUpdate() is for other threads
+                  //   (would cancel and restart us if VDR is stopping)
+
+                  fullreload = yes;
+                  mainActPending = yes;
+                  manualTrigger = yes;
+
+                  continue;
+               }
+
                tell(0, "Error: Timer (%d), missing event '%ld' on channel '%s' (%s), ignoring request",
                     timerid, eventid, channel ? channel->Name() : "", timerDb->getStrValue("CHANNELID"));
 
@@ -475,17 +495,6 @@ int cUpdate::performTimerJobs()
                timerDb->setCharValue("STATE", tsError);
                timerDb->update();
                updateTimerDone(timerid, doneid, tdsTimerCreateFailed, timerDb->getStrValue("INFO"));
-
-               // force reload of events
-
-               tell(0, "Info: Trigger EPG full-reload due to missing event!");
-
-               // set the trigger directly, triggerEpgUpdate() is for other threads
-               //   (would cancel and restart us if VDR is stopping)
-
-               fullreload = yes;
-               mainActPending = yes;
-               manualTrigger = yes;
 
                continue;
             }
@@ -672,6 +681,7 @@ int cUpdate::performTimerJobs()
       return fail;    // timerJobsUpdateTriggered stays set -> retry later
 
    timerJobsUpdateTriggered = no;
+   reloadedJobs.clear();
 
    tell(0, "Timer requests done, created %d, modified %d, deleted %d in %s",
         createCount, modifyCount, deleteCount, ms2Dur(cTimeMs::Now()-start).c_str());
