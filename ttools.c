@@ -740,9 +740,40 @@ bool setVpsOfTimer(cTimer* timer, const cEvent* event, bool wanted, bool resetTi
 }
 
 //***************************************************************************
+// Get Replacement Of
+//   - the event which took the place of a removed one, e.g. since epgd loaded the
+//     events of the channel again or from an other source
+//   - same rule as epgd for the timers of vanished events, the start differs not
+//     more than 5 minutes. In addition it has to cover the middle of the old one
+//***************************************************************************
+
+const cEvent* getReplacementOf(const cSchedule* schedule, tEventID id, time_t startTime, int duration)
+{
+   const cEvent* best = 0;
+   const time_t middle = startTime + duration / 2;
+
+   for (const cEvent* e = schedule->Events()->First(); e; e = schedule->Events()->Next(e))
+   {
+      if (e->EventID() == id)
+         return e;                 // it's back again
+
+      if (e->StartTime() > middle || e->EndTime() <= middle)
+         continue;
+
+      if (std::abs(e->StartTime() - startTime) > 5 * tmeSecondsPerMinute)
+         continue;
+
+      if (!best || std::abs(e->StartTime() - startTime) < std::abs(best->StartTime() - startTime))
+         best = e;
+   }
+
+   return best;
+}
+
+//***************************************************************************
 // Move VPS Event
 //   - the event with 'oldId' is now 'newId' (DVB event merged with an external
-//     one), take the new id over to the tag 'vpsevent', otherwise
+//     one, or event replaced by an other one), take the new id over to the tag 'vpsevent', otherwise
 //     adjustVpsTimers() doesn't find the event anymore. epgd only changes the id
 //     at the database in this case
 //   - independent of timer->Event(), it may be a neighbour

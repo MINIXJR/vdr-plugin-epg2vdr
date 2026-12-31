@@ -120,6 +120,21 @@ int main()
    adjustVpsTimers(Timers, s);
    is("timer follows the event with the new id", late->Event() == merged && late->Start() == hhmm(merged) && late->Start() != start);
 
+   // replacement of a removed event
+
+   add(s, 30, 200, 60, true);
+   add(s, 31, 260, 10, true);
+   add(s, 32, 270, 50, true);
+   const time_t t = base + 200 * 60;
+   auto idOf = [](const cEvent* e) { return e ? e->EventID() : 0; };
+   is("replaced by the event at the same time", idOf(getReplacementOf(s, 99, t, 3600)) == 30);
+   is("replaced, starts 4 minutes later", idOf(getReplacementOf(s, 99, t - 240, 3600)) == 30);
+   is("replaced, starts 6 minutes later: an other one", idOf(getReplacementOf(s, 99, t - 360, 3600)) == 0);
+   is("short event before a long one isn't replaced by it", idOf(getReplacementOf(s, 99, t - 240, 240)) == 0);
+   is("short event isn't replaced by its neighbour", idOf(getReplacementOf(s, 99, t + 3600, 600)) == 31);
+   is("the event is back again", idOf(getReplacementOf(s, 32, t, 3600)) == 32);
+   is("nothing at this time", idOf(getReplacementOf(s, 99, t + 86400, 3600)) == 0);
+
    // VPS timer created at the VDR itself, without a tag
 
    cTimer* own = new cTimer(neighbour);
