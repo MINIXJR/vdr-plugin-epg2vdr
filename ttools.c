@@ -740,6 +740,38 @@ bool setVpsOfTimer(cTimer* timer, const cEvent* event, bool wanted, bool resetTi
 }
 
 //***************************************************************************
+// Move VPS Event
+//   - the event with 'oldId' is now 'newId' (DVB event merged with an external
+//     one), take the new id over to the tag 'vpsevent', otherwise
+//     adjustVpsTimers() doesn't find the event anymore. epgd only changes the id
+//     at the database in this case
+//   - independent of timer->Event(), it may be a neighbour
+//   - timers have to be locked for write
+//***************************************************************************
+
+int moveVpsEvent(cTimers* timers, const tChannelID& channelId, tEventID oldId, tEventID newId)
+{
+   int count = 0;
+
+   for (cTimer* timer = timers->First(); timer; timer = timers->Next(timer))
+   {
+      char eventId[20+TB] {};
+
+      if (!timer->Local() || !timer->Channel() || !(timer->Channel()->GetChannelID() == channelId))
+         continue;
+
+      if (contentOfTag(timer, "vpsevent", eventId, 20) != success || strtoul(eventId, 0, 10) != oldId)
+         continue;
+
+      setTagTo(timer, "vpsevent", std::to_string(newId).c_str());
+      tell(1, "Timer (%d) '%s' VPS event %u is now %u", getTimerIdOf(timer), timer->File(), oldId, newId);
+      count++;
+   }
+
+   return count;
+}
+
+//***************************************************************************
 // Adjust VPS Timers
 //   - take over added, changed or removed VPS times of the events
 //   - only for the timers of the channel of 'schedule'
