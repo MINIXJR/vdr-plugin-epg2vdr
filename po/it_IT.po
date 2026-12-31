@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: VDR 1.5.7\n"
 "Report-Msgid-Bugs-To: <vdr@jwendel.de>\n"
-"POT-Creation-Date: 2026-12-21 15:23+0100\n"
+"POT-Creation-Date: 2026-12-31 14:24+0100\n"
 "PO-Revision-Date: 2009-08-27 21:45+0100\n"
 "Last-Translator: Diego Pierotto <vdr-italian@tiscali.it>\n"
 "Language-Team:  <vdr@linuxtv.org>\n"
@@ -21,6 +21,21 @@ msgstr ""
 "X-Poedit-Country: ITALY\n"
 "X-Poedit-SourceCharset: utf-8\n"
 
+msgid "Timer conflicts can't be checked: epghttpd not reachable"
+msgstr ""
+
+#, c-format
+msgid "No tuner free for live TV at %s! Show it?"
+msgstr ""
+
+#, c-format
+msgid "Timer conflict at %s! Show it?"
+msgstr ""
+
+#, c-format
+msgid "%d timer conflicts! First at %s. Show them?"
+msgstr ""
+
 msgid "Timer"
 msgstr ""
 
@@ -28,6 +43,9 @@ msgid "Search Timer"
 msgstr ""
 
 msgid "Timer Journal"
+msgstr ""
+
+msgid "Timer conflicts"
 msgstr ""
 
 msgid "Program"
@@ -123,6 +141,12 @@ msgstr ""
 msgid "Keep a tuner free for live TV"
 msgstr ""
 
+msgid "Check timer conflicts every [min]"
+msgstr ""
+
+msgid "Don't report timer conflicts while replaying"
+msgstr ""
+
 msgid "Keep recordings of a missing storage [days]"
 msgstr ""
 
@@ -163,6 +187,72 @@ msgid "Delete from timer journal too?"
 msgstr ""
 
 msgid "Timer not found, maybe deleted from other user"
+msgstr ""
+
+msgid "Delete timer?"
+msgstr ""
+
+msgid "Timer still recording - really delete?"
+msgstr ""
+
+msgid "VDR reports no devices"
+msgstr ""
+
+msgid "Channel not receivable"
+msgstr ""
+
+msgid "No tuner free for live TV"
+msgstr ""
+
+msgid "Can't be woken up"
+msgstr ""
+
+msgid "Already recording"
+msgstr ""
+
+#, c-format
+msgid "Conflict with %s"
+msgstr ""
+
+msgid "Move timer to"
+msgstr ""
+
+msgid "will be woken up"
+msgstr ""
+
+msgid "doesn't solve the conflict alone"
+msgstr ""
+
+msgid "Timer not found or already recording"
+msgstr ""
+
+msgid "Timer conflicts need a newer version of epghttpd"
+msgstr ""
+
+msgid "epghttpd not reachable"
+msgstr ""
+
+msgid "No timer conflicts"
+msgstr ""
+
+msgid "Button$Move"
+msgstr ""
+
+msgid "Button$Off"
+msgstr ""
+
+msgid "Button$Delete"
+msgstr ""
+
+msgid "Button$Repeats"
+msgstr ""
+
+#, c-format
+msgid "Move to %s (will be woken up)?"
+msgstr ""
+
+#, c-format
+msgid "Move to %s?"
 msgstr ""
 
 msgid "Recorded"
@@ -380,15 +470,6 @@ msgid "Button$On/Off"
 msgstr ""
 
 msgid "Button$New"
-msgstr ""
-
-msgid "Button$Delete"
-msgstr ""
-
-msgid "Delete timer?"
-msgstr ""
-
-msgid "Timer still recording - really delete?"
 msgstr ""
 
 #, c-format

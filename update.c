@@ -2351,6 +2351,8 @@ int cUpdate::refreshEpg(const char* forChannelId, int maxTries)
          long dvbId {0};        // event id of a DVB event
          char updFlg {0};
          bool remove {false};
+         time_t startTime {0};  // only set for remove
+         int duration {0};
          cEvent* event {};      // new event, null for remove
          std::vector<cTimer*> timers;
          int runningStatus {SI::RunningStatusUndefined};
@@ -2400,6 +2402,12 @@ int cUpdate::refreshEpg(const char* forChannelId, int maxTries)
          upd.remove = Us::isRemove(updFlg);
          upd.dvbId = eventsDb->hasValue("SOURCE", "vdr") ? eventsDb->getBigintValue("EVENTID") : 0;
          upd.event = upd.remove ? nullptr : createEventFromRow(eventsDb->getRow());
+
+         if (upd.remove)
+         {
+            upd.startTime = eventsDb->getIntValue("STARTTIME");
+            upd.duration = eventsDb->getIntValue("DURATION");
+         }
 
          updates.push_back(upd);
       }
@@ -2507,9 +2515,30 @@ int cUpdate::refreshEpg(const char* forChannelId, int maxTries)
                   timerChanges += moveVpsEvent(timers, channelId, upd.oldId, upd.useId);
             }
 
+            // removed events, their timers are handed over to the replacing ones as soon as all changes are applied
+
+            struct RemovedEvent
+            {
+               time_t startTime {0};
+               int duration {0};
+               std::vector<cTimer*> timers;
+               int runningStatus {SI::RunningStatusUndefined};
+               cEvent* replacement {};
+            };
+
+            std::map<tEventID,RemovedEvent> removed;
+
             for (auto& upd : updates)
             {
                const cEvent* event {};
+
+               if (upd.remove)
+               {
+                  // even if VDR doesn't know the event anymore, its id may be still in use by a VPS timer
+
+                  removed[upd.useId].startTime = upd.startTime;
+                  removed[upd.useId].duration = upd.duration;
+               }
 
                // get event / timer
 
@@ -2518,6 +2547,9 @@ int cUpdate::refreshEpg(const char* forChannelId, int maxTries)
                   tell(2, "Remove event %u of channel '%s' due to updflg %c",
                        upd.useId, (const char*)channelId.ToString(), upd.updFlg);
                   dels++;
+
+                  removed[upd.useId].timers.swap(upd.timers);
+                  removed[upd.useId].runningStatus = upd.runningStatus;
                }
 
                if (!upd.remove)
@@ -2529,6 +2561,64 @@ int cUpdate::refreshEpg(const char* forChannelId, int maxTries)
 
                for (cTimer* timer : upd.timers)
                {
+                  timer->SetEvent(event);
+                  timer->Matches(event);
+                  timerChanges++;
+               }
+
+               count++;
+            }
+
+            // more than one event may be replaced by the same one (e.g. two parts by the whole broadcast)
+
+            struct Replacement
+            {
+               time_t distance;       // of the start times, the best one
+               int runningStatus;
+            };
+
+            std::map<const cEvent*,Replacement> replacements;
+
+            for (auto& it : removed)
+            {
+               RemovedEvent& r = it.second;
+
+               r.replacement = (cEvent*)getReplacementOf(s, it.first, r.startTime, r.duration);
+
+               if (!r.replacement)
+                  continue;
+
+               const time_t distance = std::abs(r.replacement->StartTime() - r.startTime);
+               auto best = replacements.insert({r.replacement, {distance, r.runningStatus}}).first;
+
+               best->second.distance = std::min(best->second.distance, distance);
+               best->second.runningStatus = std::max(best->second.runningStatus, r.runningStatus);
+            }
+
+            for (auto& it : removed)
+            {
+               RemovedEvent& r = it.second;
+               cEvent* event = r.replacement;
+
+               if (event)
+               {
+                  const Replacement& best = replacements[event];
+
+                  if (event->RunningStatus() == SI::RunningStatusUndefined)
+                     event->SetRunningStatus(best.runningStatus);
+
+                  if (!r.timers.empty())
+                     tell(1, "Event %u of channel '%s' was replaced by %u, moved %zu timer",
+                          it.first, (const char*)channelId.ToString(), event->EventID(), r.timers.size());
+
+                  // only the VPS timers of the best one, all others would record the same again
+
+                  if (event->EventID() != it.first && std::abs(event->StartTime() - r.startTime) == best.distance)
+                     timerChanges += moveVpsEvent(timers, channelId, it.first, event->EventID());
+               }
+
+               for (cTimer* timer : r.timers)
+               {
                   if (event)
                   {
                      timer->SetEvent(event);
@@ -2538,8 +2628,6 @@ int cUpdate::refreshEpg(const char* forChannelId, int maxTries)
                   else
                      tell(0, "Info: Timer '%s', has no event anymore", *timer->ToDescr());
                }
-
-               count++;
             }
 
             // Kanal fertig machen ..
