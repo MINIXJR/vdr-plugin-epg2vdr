@@ -2406,8 +2406,13 @@ int cUpdate::refreshEpg(const char* forChannelId, int maxTries)
 
       selectMergedEvents->freeResult();
 
+      std::map<tEventID,int> dvbCounts;      // count of the DVB events by id
+
       for (auto& upd : updates)
       {
+         if (!upd.remove && upd.dvbId)
+            dvbCounts[upd.useId]++;
+
          auto it = upd.remove || !upd.dvbId ? oldIds.end() : oldIds.find(upd.dvbId);
 
          if (it != oldIds.end() && it->second != upd.useId)
@@ -2472,9 +2477,18 @@ int cUpdate::refreshEpg(const char* forChannelId, int maxTries)
 
             for (auto& upd : updates)
             {
-               if (upd.oldId && takeEvent(s, upd.oldId, timers, upd.timers, upd.runningStatus))
+               if (!upd.oldId)
+                  continue;
+
+               if (takeEvent(s, upd.oldId, timers, upd.timers, upd.runningStatus))
                   tell(upd.timers.empty() ? 2 : 1, "Event %u of channel '%s' is now %u, moved %zu timer",
                        upd.oldId, (const char*)channelId.ToString(), upd.useId, upd.timers.size());
+
+               // two DVB events (parts of a broadcast) may be merged with the same external one, only one of
+               //   them remains. Don't move the VPS timers of the other one to its times
+
+               if (dvbCounts[upd.useId] == 1)
+                  timerChanges += moveVpsEvent(timers, channelId, upd.oldId, upd.useId);
             }
 
             for (auto& upd : updates)

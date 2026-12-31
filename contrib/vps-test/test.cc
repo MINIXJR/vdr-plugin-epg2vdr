@@ -108,6 +108,18 @@ int main()
    adjustVpsTimers(Timers, s);
    is("event is gone, times stay", late->HasFlags(tfVps) && late->Start() == start);
 
+   // the event got an other id by the merge with an external one, VDR has assigned the neighbour
+
+   const tChannelID id = channel->GetChannelID();
+   cEvent* merged = add(s, 20, 0, 12, true);
+   late->SetEvent(neighbour);
+   is("other id isn't moved", moveVpsEvent(Timers, id, 7, 20) == 0);
+   is("other channel isn't moved", moveVpsEvent(Timers, tChannelID::FromString("S19.2E-1-1-1"), 2, 20) == 0);
+   is("id of the event is moved", moveVpsEvent(Timers, id, 2, 20) == 1);
+   merged->SetVps(base + 45 * 60);
+   adjustVpsTimers(Timers, s);
+   is("timer follows the event with the new id", late->Event() == merged && late->Start() == hhmm(merged) && late->Start() != start);
+
    // VPS timer created at the VDR itself, without a tag
 
    cTimer* own = new cTimer(neighbour);
