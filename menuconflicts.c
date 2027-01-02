@@ -65,10 +65,11 @@ class cMenuEpgConflicts::cConflictItem : public cOsdItem
          : conflict(aConflict), timer(aTimer)
       {
          const TimerConflict::Option* proposal = conflict->proposalFor(timer.id);
+         const TimerConflict::Moving* moving = conflict->movingFor(timer.id);
+         const char* vdrName = moving ? moving->vdrName.c_str() : proposal ? proposal->vdrName.c_str() : "";
 
          SetText(cString::sprintf("%s-%s\t%s%s\t%s", *TimeString(timer.start), *TimeString(timer.end),
-                                  proposal ? "-> " : "", proposal ? proposal->vdrName.c_str() : "",
-                                  timerName(timer).c_str()));
+                                  moving || proposal ? "-> " : "", vdrName, timerName(timer).c_str()));
       }
 
       const TimerConflict* conflict;
@@ -201,8 +202,14 @@ void cMenuEpgConflicts::refresh()
 
       const char* vdrName = menuDb->vdrDb->find() ? menuDb->vdrDb->getStrValue("NAME") : "";
 
-      addText(cString::sprintf("%s  %s%s%s", *DayDateTime(conflict.start), vdrName,
-                               conflict.liveTuner ? " - " : "", conflict.liveTuner ? tr("No tuner free for live TV") : ""));
+      cString note = "";
+
+      if (!conflict.moving.empty())
+         note = cString::sprintf(tr("is being moved to %s"), conflict.movingTo().c_str());
+      else if (conflict.liveTuner)
+         note = tr("No tuner free for live TV");
+
+      addText(cString::sprintf("%s  %s%s%s", *DayDateTime(conflict.start), vdrName, isempty(*note) ? "" : " - ", *note));
 
       menuDb->vdrDb->reset();
 

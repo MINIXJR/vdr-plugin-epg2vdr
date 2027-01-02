@@ -215,6 +215,10 @@ msgstr "Timer verschieben nach"
 msgid "will be woken up"
 msgstr "wird geweckt"
 
+#, c-format
+msgid "is being moved to %s"
+msgstr "wird nach %s verschoben"
+
 msgid "doesn't solve the conflict alone"
 msgstr "löst den Konflikt nicht allein"
 
