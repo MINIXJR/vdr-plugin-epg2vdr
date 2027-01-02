@@ -608,6 +608,8 @@ const char **cPluginEPG2VDR::SVDRPHelpPages()
       "    an existing list is replaced only with FORCE",
       "CHANNELS\n"
       "    Check for a new version of the central channel list and apply it (if enabled for this VDR)",
+      "LOGOS\n"
+      "    Check for a new version of the central channel logos and write them (if enabled for this VDR)",
       "CHANNELSUPDATE <mode>\n"
       "    Set the VDR setup option 'Update channels' (0 no, 1 names, 2 PIDs, 3 names and PIDs,\n"
       "    4 add new channels, 5 add new transponders)",
@@ -679,6 +681,15 @@ cString cPluginEPG2VDR::SVDRPCommand(const char* cmd, const char* Option, int &R
    {
       oUpdate->triggerChannelsCheck();
       return "EPG2VDR check of the channel list triggered";
+   }
+
+   // ------------------------------------
+   // write the central channel logos if there is a new version
+
+   else if (strcasecmp(cmd, "LOGOS") == 0)
+   {
+      oUpdate->triggerLogosCheck();
+      return "EPG2VDR check of the channel logos triggered";
    }
 
    // ------------------------------------

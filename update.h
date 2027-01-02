@@ -178,6 +178,7 @@ class cUpdate : public cThread, public cStatus, public cParameters
       void triggerTimerJobs();
       int triggerChannelsInit(int force = no);
       int triggerChannelsCheck();
+      int triggerLogosCheck();
       void epgdStateChange(const char* state);
       void processRecordingStops();     // called by VDRs main thread (MainThreadHook)
       void takeSetup()             { deviceInfo.takeSetup(); }   // "
@@ -243,6 +244,8 @@ class cUpdate : public cThread, public cStatus, public cParameters
       int updateConflictAccess();
       int storeChannelList(int force);
       int checkChannelList();
+      int initLogos();
+      int checkLogos();
       int applyChannelList(const std::vector<ChannelListEntry>& list, int sync, const std::set<std::string>& timerChannels, std::string& state);
 #if defined (APIVERSNUM) && (APIVERSNUM >= 20301)
       int syncChannels(cChannels* channels, const cTimers* timers, const std::vector<ChannelListEntry>& list, int sync,
@@ -381,6 +384,8 @@ class cUpdate : public cThread, public cStatus, public cParameters
       int channelsInitForce {no};
       int channelsCheckTrigger {yes};
       time_t channelsCheckAt {0};
+      int logosCheckTrigger {yes};
+      time_t logosCheckAt {0};
       cList<cRunningRecording> runningRecordings;
       cMutex runningRecMutex;
 
@@ -399,6 +404,7 @@ class cUpdate : public cThread, public cStatus, public cParameters
       cDbTable* episodeDb {};
       cDbTable* mapDb {};
       cDbTable* channelListDb {};
+      cDbTable* channelLogoRelDb {};
       cDbTable* timerDb {};
       cDbTable* timerDoneDb {};
       cDbTable* vdrDb {};
@@ -420,6 +426,7 @@ class cUpdate : public cThread, public cStatus, public cParameters
       cDbStatement* selectChannelsOfMap {};
       cDbStatement* updateChannelOfMap {};
       cDbStatement* selectChannelList {};
+      cDbStatement* selectLogos {};
       cDbStatement* selectTimerChannels {};
       cDbStatement* selectComponentsOf {};
       cDbStatement* deleteTimer {};
