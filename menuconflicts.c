@@ -92,7 +92,7 @@ class cMenuEpgConflicts::cMoveMenu : public cOsdMenu
            timerId(item->timer.id),
            options(item->conflict->optionsFor(item->timer.id))
       {
-         SetMenuCategory(mcTimer);
+         SetMenuCategory(mcTimerEdit);      // plain text items, with mcTimer skindesigner draws only real timers
 
          for (const auto& option : options)
          {
@@ -148,7 +148,7 @@ cMenuEpgConflicts::cMenuEpgConflicts()
    : cOsdMenu(tr("Timer conflicts"), 12, 14)
 {
    menuDb = new cMenuDb;
-   SetMenuCategory(mcTimer);
+   SetMenuCategory(mcTimerEdit);      // plain text items, with mcTimer skindesigner draws only real timers
    refresh();
 }
 
