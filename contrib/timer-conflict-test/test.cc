@@ -175,6 +175,35 @@ static void testUpcoming()
    check("earliest of unsorted ones", conflictOfTimer(d, 1, 0) == &d[1]);
 }
 
+static void testMoving()
+{
+   TimerConflicts c;
+   std::string json = conflictJson("-1");
+
+   json.insert(json.find("\"options\""), "\"moving\":[{\"id\":1,\"vdruuid\":\"B\",\"vdrname\":\"b\"}],");
+
+   check("moving is parsed", parseConflicts(json.c_str(), c) == success && c.size() == 1 && c[0].moving.size() == 1
+         && c[0].movingFor(1) && c[0].movingFor(1)->vdrUuid == "B" && c[0].movingFor(1)->vdrName == "b" && !c[0].movingFor(2));
+   check("moving conflict stays in the list", c.size() == 1 && c[0].timers.size() == 2);
+   check("moving conflict isn't reported", upcomingConflicts(c, "A", 0).empty() && !conflictOfTimer(c, 1, 0) && !conflictOfTimer(c, 2, 0));
+   check("without moving (older epghttpd)", parseConflicts(conflictJson("0").c_str(), c) == success && c[0].moving.empty()
+         && upcomingConflicts(c, "A", 0).size() == 1 && conflictOfTimer(c, 2, 0));
+
+   json = conflictJson("-1");
+   json.insert(json.find("\"options\""), "\"moving\":[],");
+   check("empty moving is reported", parseConflicts(json.c_str(), c) == success && upcomingConflicts(c, "A", 0).size() == 1);
+
+   TimerConflict m = conflict("A", 1, {1,2,3});
+   m.moving = { {1, "B", "b"}, {2, "C", "c"}, {3, "B", "b"} };
+   check("target VDRs, each once", m.movingTo() == "b, c" && conflict("A", 1, {1}).movingTo().empty());
+
+   // another conflict of the timer is still reported
+
+   TimerConflicts d { conflict("A", 100, {1,2}), conflict("A", 200, {2,3}) };
+   d[0].moving = { {1, "B", "b"} };
+   check("later conflict is reported", conflictOfTimer(d, 2, 0) == &d[1] && upcomingConflicts(d, "A", 0).size() == 1);
+}
+
 static void testState()
 {
    typedef cConflictCheckState S;
@@ -261,6 +290,7 @@ int main(int argc, char** argv)
    testOptionsOrder();
    testRemoveContained();
    testUpcoming();
+   testMoving();
    testState();
 
    if (argc > 2)

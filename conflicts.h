@@ -45,15 +45,27 @@ struct TimerConflict
       std::vector<Timer> conflicting;   // timers of the reason 'conflict'
    };
 
+   // pending move of one of the timers, epgd has started it but the VDR hasn't taken the timer yet
+
+   struct Moving
+   {
+      long timerId {na};
+      std::string vdrUuid;
+      std::string vdrName;
+   };
+
    std::string vdrUuid;
    time_t start {0};
    bool liveTuner {false};              // no tuner free for live TV
    std::vector<Timer> timers;
    std::vector<Option> options;
    int proposal {na};                   // index in options
+   std::vector<Moving> moving;          // pending moves which solve the conflict, empty if they don't
 
    const Option* proposalFor(long timerId) const;         // proposed move of this timer
    std::vector<Option> optionsFor(long timerId) const;    // fitting ones first
+   const Moving* movingFor(long timerId) const;           // pending move of this timer
+   std::string movingTo() const;                          // names of the VDRs of the pending moves
 };
 
 typedef std::vector<TimerConflict> TimerConflicts;
@@ -64,11 +76,11 @@ int parseConflicts(const char* json, TimerConflicts& conflicts);
 
 void removeContained(TimerConflicts& conflicts);
 
-// conflicts of the VDR which start after 'now'
+// conflicts of the VDR which start after 'now' and aren't solved by a pending move
 
 TimerConflicts upcomingConflicts(const TimerConflicts& conflicts, const char* vdrUuid, time_t now);
 
-// first upcoming conflict of the timer (at any VDR)
+// first upcoming conflict of the timer (at any VDR) which isn't solved by a pending move
 
 const TimerConflict* conflictOfTimer(const TimerConflicts& conflicts, long timerId, time_t now);
 

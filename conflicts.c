@@ -37,6 +37,32 @@ std::vector<TimerConflict::Option> TimerConflict::optionsFor(long timerId) const
    return result;
 }
 
+const TimerConflict::Moving* TimerConflict::movingFor(long timerId) const
+{
+   for (const auto& m : moving)
+      if (m.timerId == timerId)
+         return &m;
+
+   return nullptr;
+}
+
+std::string TimerConflict::movingTo() const
+{
+   std::vector<std::string> names;
+   std::string result;
+
+   for (const auto& m : moving)
+   {
+      if (std::find(names.begin(), names.end(), m.vdrName) != names.end())
+         continue;
+
+      names.push_back(m.vdrName);
+      result += (result.empty() ? "" : ", ") + m.vdrName;
+   }
+
+   return result;
+}
+
 //***************************************************************************
 // Parse
 //***************************************************************************
@@ -75,6 +101,7 @@ static int parseConflict(json_t* obj, TimerConflict& conflict)
 {
    size_t i;
    json_t* oOption;
+   json_t* oMove;
 
    if (!json_is_integer(json_object_get(obj, "start")))
       return fail;
@@ -102,6 +129,16 @@ static int parseConflict(json_t* obj, TimerConflict& conflict)
          return fail;
 
       conflict.options.push_back(option);
+   }
+
+   json_array_foreach(json_object_get(obj, "moving"), i, oMove)       // missing with an older epghttpd
+   {
+      TimerConflict::Moving moving;
+
+      moving.timerId = json_integer_value(json_object_get(oMove, "id"));
+      moving.vdrUuid = stringOf(oMove, "vdruuid");
+      moving.vdrName = stringOf(oMove, "vdrname");
+      conflict.moving.push_back(moving);
    }
 
    // take only a proposal which can be performed
@@ -195,7 +232,7 @@ TimerConflicts upcomingConflicts(const TimerConflicts& conflicts, const char* vd
    TimerConflicts result;
 
    for (const auto& conflict : conflicts)
-      if (conflict.start > now && strcasecmp(conflict.vdrUuid.c_str(), vdrUuid) == 0)
+      if (conflict.start > now && conflict.moving.empty() && strcasecmp(conflict.vdrUuid.c_str(), vdrUuid) == 0)
          result.push_back(conflict);
 
    return result;
@@ -207,7 +244,7 @@ const TimerConflict* conflictOfTimer(const TimerConflicts& conflicts, long timer
 
    for (const auto& conflict : conflicts)
    {
-      if (conflict.start <= now || (result && result->start <= conflict.start))
+      if (conflict.start <= now || !conflict.moving.empty() || (result && result->start <= conflict.start))
          continue;
 
       if (std::any_of(conflict.timers.begin(), conflict.timers.end(), [timerId](const TimerConflict::Timer& t) { return t.id == timerId; }))
